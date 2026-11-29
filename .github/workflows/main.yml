@@ -23,9 +23,12 @@ jobs:
 
       - name: Extract Project & Patch App
         run: |
-          rm -rf extracted && mkdir -p extracted
-          unzip -q -o FurnitureHisabAndroid_Project_APK_Build_Ready.zip -d extracted
-          APP_DIR=$(find extracted -type d -name "app" | head -n 1)
+          ZIP_FILE=$(find . -maxdepth 3 -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            rm -rf extracted && mkdir -p extracted
+            unzip -q -o "$ZIP_FILE" -d extracted
+          fi
+          APP_DIR=$(find . -maxdepth 5 -type d -name "app" | head -n 1)
           pip install -q pillow
           python3 - "$APP_DIR" << 'PYICON'
           import sys, os, glob
@@ -58,7 +61,7 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          PROJECT_DIR=$(dirname "$(find extracted -maxdepth 4 -name 'settings.gradle*' | head -n 1)")
+          PROJECT_DIR=$(dirname "$(find . -maxdepth 5 -name 'settings.gradle*' | head -n 1)")
           printf 'allprojects {\n  tasks.configureEach { t ->\n    if (t.hasProperty("kotlinOptions")) { t.kotlinOptions.jvmTarget = "1.8" }\n  }\n}\n' > /tmp/fix-jvm.gradle
           cd "$PROJECT_DIR"
           chmod +x ./gradlew
