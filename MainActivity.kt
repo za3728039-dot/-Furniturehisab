@@ -6,6 +6,7 @@ import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.*
+import android.provider.MediaStore
 import android.speech.RecognizerIntent
 import android.text.InputType
 import android.util.Base64
@@ -22,7 +23,7 @@ import java.util.*
 
 class MainActivity : ComponentActivity() {
 
-    private val APP_VER = 3
+    private val APP_VER = 4
     private val FB_URL = "https://zfh-ledger-default-rtdb.firebaseio.com"
     private val BLOCK_URL = "https://raw.githubusercontent.com/za3728039-dot/-Furniturehisab/main/blocked.txt"
     private val VER_URL = "https://raw.githubusercontent.com/za3728039-dot/-Furniturehisab/main/version.txt"
@@ -279,7 +280,7 @@ class MainActivity : ComponentActivity() {
             val b64 = o.optString("photo")
             if (b64.isNotEmpty()) {
                 row.addView(ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(150, 150).apply { rightMargin = 22 }
+                    layoutParams = LinearLayout.LayoutParams(150, 150).apply { rightMargin = 20 }
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     b64ToBmp(b64)?.let { setImageBitmap(it) }
                     setOnClickListener { showPhotoZoom(b64) }
@@ -301,7 +302,14 @@ class MainActivity : ComponentActivity() {
             })
             row.addView(info)
             row.addView(TextView(this).apply {
-                text = "🗑️"; textSize = 18f; setPadding(12, 8, 8, 8)
+                text = "📤"; textSize = 18f; setPadding(10, 8, 10, 8)
+                setOnClickListener {
+                    val msg = "*ZFH Ledger*\n#$${idx + 1} $m [$st]\nParty: $pty\nSize: $sz$srTxt\nAmount: $amtTxt"
+                    shareWithPhotos(msg.replace("$$", "$"), if (b64.isNotEmpty()) listOf(b64) else emptyList())
+                }
+            })
+            row.addView(TextView(this).apply {
+                text = "🗑️"; textSize = 18f; setPadding(10, 8, 6, 8)
                 setOnClickListener {
                     confirmDel {
                         val na = JSONArray(); for (j in 0 until arr.length()) if (j != idx) na.put(arr.get(j))
@@ -345,10 +353,8 @@ class MainActivity : ComponentActivity() {
             AlertDialog.Builder(this).setTitle("Status").setItems(opts) { _, w -> curStatus = opts[w]; stBtn.text = "🏷️ Status: $curStatus" }.show()
         }
 
-        box.addView(pillBtn("🎙️ Speak Model (Voice)", C_GREEN) {
-            startVoice { spoken -> etModel.setText(spoken) }
-        })
-        box.addView(etParty); box.addView(etModel); box.addView(etSerial); box.addView(etSize); box.addView(etAmt); box.addView(stBtn)
+        box.addView(voiceRow(etParty)); box.addView(voiceRow(etModel)); box.addView(voiceRow(etSerial)); box.addView(voiceRow(etSize)); box.addView(voiceRow(etAmt, true))
+        box.addView(stBtn)
 
         fun saveItemNow(p: String, m: String, sr: String, s: String, a: Int) {
             val nowMs = editObj?.optLong("ts") ?: System.currentTimeMillis()
@@ -373,6 +379,20 @@ class MainActivity : ComponentActivity() {
             } else saveItemNow(p, m, sr, s, a)
         })
         contentFrame.addView(sc)
+    }
+
+    private fun voiceRow(et: EditText, digitsOnly: Boolean = false) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        et.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 10; bottomMargin = 14 }
+        addView(et)
+        addView(Button(context).apply {
+            text = "🎙️"; textSize = 18f; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { setColor(C_GREEN); cornerRadius = 24f }
+            layoutParams = LinearLayout.LayoutParams(120, -2).apply { bottomMargin = 14 }
+            setOnClickListener {
+                startVoice { spoken -> et.setText(if (digitsOnly) spoken.filter { it.isDigit() } else spoken) }
+            }
+        })
     }
 
     private fun renderHisab() {
@@ -415,11 +435,13 @@ class MainActivity : ComponentActivity() {
         box.addView(topRow)
 
         var cnt = 0; var bill = 0; var mila = 0; var expSum = 0
+        val photos = mutableListOf<String>()
         for (i in 0 until items.length()) {
             val o = items.getJSONObject(i)
             val pty = o.optString("party").ifEmpty { "General" }
             if ((selectedParty == "ALL" || pty == selectedParty) && o.optLong("ts", 0L) in hisabStartMs..hisabEndMs) {
                 cnt++; bill += o.optInt("amount", 0)
+                val ph = o.optString("photo"); if (ph.isNotEmpty() && photos.size < 10) photos.add(ph)
             }
         }
         val payList = mutableListOf<Pair<Int, JSONObject>>()
@@ -447,9 +469,9 @@ class MainActivity : ComponentActivity() {
         })
 
         box.addView(pillBtn(t("add_pay"), C_GREEN) { showPayDialog(-1, null) })
-        box.addView(pillBtn("📤 WhatsApp Bill / Quotation Share", C_DARK) {
+        box.addView(pillBtn("📤 WhatsApp Bill + Photos Share", C_DARK) {
             val txt = "*ZFH Ledger - Hisab ($selectedParty)*\nItems: $cnt\nTotal Bill: ₹$bill\nReceived: ₹$mila\n*Balance Due: ₹$baki*"
-            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, txt) }, "Share Bill"))
+            shareWithPhotos(txt, photos)
         })
         box.addView(pillBtn("🔄 ${t("reset")}", C_RED) {
             AlertDialog.Builder(this).setTitle("Reset Hisab?").setMessage("Clear items & payments?")
@@ -469,6 +491,37 @@ class MainActivity : ComponentActivity() {
                 addView(r)
             })
         }
+    }
+
+    private fun shareWithPhotos(txt: String, photos: List<String>) {
+        val uris = ArrayList<Uri>()
+        photos.forEachIndexed { idx, b64 ->
+            try {
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                val cv = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "ZFH_${System.currentTimeMillis()}_$idx.jpg")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                }
+                contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)?.let { u ->
+                    contentResolver.openOutputStream(u)?.use { it.write(bytes) }
+                    uris.add(u)
+                }
+            } catch (_: Exception) {}
+        }
+        val intent = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "image/jpeg"; putExtra(Intent.EXTRA_STREAM, uris[0]); putExtra(Intent.EXTRA_TEXT, txt)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else if (uris.size > 1) {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "image/*"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris); putExtra(Intent.EXTRA_TEXT, txt)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, txt) }
+        }
+        startActivity(Intent.createChooser(intent, "Share via"))
     }
 
     private fun renderExpenses(box: LinearLayout) {
