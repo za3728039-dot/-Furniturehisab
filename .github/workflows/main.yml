@@ -64,8 +64,12 @@ jobs:
           PROJECT_DIR=$(dirname "$(find . -maxdepth 5 -name 'settings.gradle*' | head -n 1)")
           printf 'allprojects {\n  tasks.configureEach { t ->\n    if (t.hasProperty("kotlinOptions")) { t.kotlinOptions.jvmTarget = "1.8" }\n  }\n}\n' > /tmp/fix-jvm.gradle
           cd "$PROJECT_DIR"
-          chmod +x ./gradlew
-          ./gradlew assembleDebug --init-script /tmp/fix-jvm.gradle
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --init-script /tmp/fix-jvm.gradle
+          else
+            gradle assembleDebug --init-script /tmp/fix-jvm.gradle
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
