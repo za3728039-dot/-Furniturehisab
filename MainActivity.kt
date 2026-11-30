@@ -4,6 +4,7 @@ import android.app.*
 import android.content.*
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
+import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.*
 import android.provider.MediaStore
@@ -23,7 +24,7 @@ import java.util.*
 
 class MainActivity : ComponentActivity() {
 
-    private val APP_VER = 4
+    private val APP_VER = 5
     private val FB_URL = "https://zfh-ledger-default-rtdb.firebaseio.com"
     private val BLOCK_URL = "https://raw.githubusercontent.com/za3728039-dot/-Furniturehisab/main/blocked.txt"
     private val VER_URL = "https://raw.githubusercontent.com/za3728039-dot/-Furniturehisab/main/version.txt"
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var navBar: LinearLayout
 
     private var currentTab = 0
+    private var isAddingFurniture = false
     private var hisabSub = 0
     private var selectedParty = "ALL"
     private var searchQuery = ""
@@ -47,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private var hisabEndMs = Long.MAX_VALUE
     private var isUnlocked = false
     private var updateChecked = false
+    private var calcExpr = ""
 
     private var pendingPhotoCb: ((String) -> Unit)? = null
     private var pendingVoiceCb: ((String) -> Unit)? = null
@@ -60,15 +63,15 @@ class MainActivity : ComponentActivity() {
     )
 
     private val tr = mapOf(
-        "en" to mapOf("home" to "Home", "search" to "Search", "add" to "Add", "hisab" to "Hisab", "profile" to "Profile", "items" to "Items", "bill" to "Bill", "mila" to "Received", "baki" to "Balance", "add_pay" to "+ Payment", "reset" to "Reset", "all_time" to "All Time", "date_range" to "Dates", "save" to "Save", "login" to "Continue / Recover", "lang" to "Language", "lock" to "Lock", "backup" to "Export Backup", "restore" to "Restore Backup", "logout" to "Logout", "photo" to "Add Photo"),
-        "hi" to mapOf("home" to "होम", "search" to "खोजें", "add" to "जोड़ें", "hisab" to "हिसाब", "profile" to "प्रोफ़ाइल", "items" to "काम", "bill" to "बिल", "mila" to "मिला", "baki" to "बाकी", "add_pay" to "+ पैसा मिला", "reset" to "नया हिसाब", "all_time" to "पूरा", "date_range" to "तारीख", "save" to "सेव करें", "login" to "लॉगिन / डेटा वापस लाएं", "lang" to "भाषा", "lock" to "स्क्रीन लॉक", "backup" to "बैकअप", "restore" to "रीस्टोर", "logout" to "लॉगआउट", "photo" to "फोटो लगाएं"),
-        "mr" to mapOf("home" to "होम", "search" to "शोधा", "add" to "जोडा", "hisab" to "हिशोब", "profile" to "प्रोफाइल", "items" to "काम", "bill" to "बिल", "mila" to "मिळाले", "baki" to "बाकी", "add_pay" to "+ पैसे मिळाले", "reset" to "नवीन", "all_time" to "संपूर्ण", "date_range" to "तारीख", "save" to "सेव्ह", "login" to "लॉगिन / डेटा परत", "lang" to "भाषा", "lock" to "लॉक", "backup" to "बॅकअप", "restore" to "रिस्टोअर", "logout" to "लॉगआउट", "photo" to "फोटो"),
-        "gu" to mapOf("home" to "હોમ", "search" to "શોધો", "add" to "ઉમેરો", "hisab" to "હિસાબ", "profile" to "પ્રોફાઇલ", "items" to "કામ", "bill" to "બિલ", "mila" to "મળ્યા", "baki" to "બાકી", "add_pay" to "+ પૈસા", "reset" to "નવું", "all_time" to "બધું", "date_range" to "તારીખ", "save" to "સેવ", "login" to "લોગિન / રિકવર", "lang" to "ભાષા", "lock" to "લોક", "backup" to "બેકઅપ", "restore" to "રિસ્ટોર", "logout" to "લોગઆઉટ", "photo" to "ફોટો"),
-        "pa" to mapOf("home" to "ਹੋਮ", "search" to "ਖੋਜੋ", "add" to "ਜੋੜੋ", "hisab" to "ਹਿਸਾਬ", "profile" to "ਪ੍ਰੋਫਾਈਲ", "items" to "ਕੰਮ", "bill" to "ਬਿੱਲ", "mila" to "ਮਿਲੇ", "baki" to "ਬਾਕੀ", "add_pay" to "+ ਪੈਸੇ", "reset" to "ਨਵਾਂ", "all_time" to "ਸਾਰਾ", "date_range" to "ਤਾਰੀਖ", "save" to "ਸੇਵ", "login" to "ਲੌਗਇਨ / ਵਾਪਸ", "lang" to "ਭਾਸ਼ਾ", "lock" to "ਲੌਕ", "backup" to "ਬੈਕਅੱਪ", "restore" to "ਰੀਸਟੋਰ", "logout" to "ਲੌਗਆਉਟ", "photo" to "ਫੋਟੋ"),
-        "bn" to mapOf("home" to "হোম", "search" to "খুঁজুন", "add" to "যোগ", "hisab" to "হিসাব", "profile" to "প্রোফাইল", "items" to "কাজ", "bill" to "বিল", "mila" to "জমা", "baki" to "বাকি", "add_pay" to "+ টাকা", "reset" to "নতুন", "all_time" to "সব", "date_range" to "তারিখ", "save" to "সেভ", "login" to "লগইন / রিকভার", "lang" to "ভাষা", "lock" to "লক", "backup" to "ব্যাকআপ", "restore" to "রিস্টোর", "logout" to "লগআউট", "photo" to "ছবি"),
-        "ta" to mapOf("home" to "முகப்பு", "search" to "தேடு", "add" to "சேர்", "hisab" to "கணக்கு", "profile" to "சுயவிவரம்", "items" to "வேலை", "bill" to "பில்", "mila" to "பெற்றது", "baki" to "பாக்கி", "add_pay" to "+ பணம்", "reset" to "புதிய", "all_time" to "முழு", "date_range" to "தேதி", "save" to "சேமி", "login" to "உள்நுழை", "lang" to "மொழி", "lock" to "பூட்டு", "backup" to "காப்பு", "restore" to "மீட்டமை", "logout" to "வெளியேறு", "photo" to "புகைப்படம்"),
-        "te" to mapOf("home" to "హోమ్", "search" to "వెతుకు", "add" to "జోడించు", "hisab" to "లెక్క", "profile" to "ప్రొఫైల్", "items" to "పని", "bill" to "బిల్లు", "mila" to "వచ్చింది", "baki" to "బాకీ", "add_pay" to "+ డబ్బు", "reset" to "కొత్త", "all_time" to "అన్నీ", "date_range" to "తేదీ", "save" to "సేవ్", "login" to "లాగిన్", "lang" to "భాష", "lock" to "లాక్", "backup" to "బ్యాకప్", "restore" to "రీస్టోర్", "logout" to "లాగౌట్", "photo" to "ఫోటో"),
-        "ur" to mapOf("home" to "ہوم", "search" to "تلاش", "add" to "شامل", "hisab" to "حساب", "profile" to "پروفائل", "items" to "کام", "bill" to "بل", "mila" to "وصول", "baki" to "باقی", "add_pay" to "+ پیسے", "reset" to "نیا", "all_time" to "مکمل", "date_range" to "تاریخ", "save" to "محفوظ", "login" to "لاگ ان / ریکور", "lang" to "زبان", "lock" to "لاک", "backup" to "بیک اپ", "restore" to "ریسٹور", "logout" to "لاگ آؤٹ", "photo" to "تصویر")
+        "en" to mapOf("home" to "Home", "search" to "Search", "calc" to "Calc", "hisab" to "Hisab", "profile" to "Profile", "items" to "Items", "bill" to "Bill", "mila" to "Received", "baki" to "Balance", "add_pay" to "+ Payment", "reset" to "Reset", "all_time" to "All Time", "save" to "Save", "login" to "Continue / Recover", "lang" to "Language", "lock" to "Lock", "backup" to "Export Backup", "restore" to "Restore Backup", "logout" to "Logout", "photo" to "Add Photo", "add_f" to "+ Add Furniture"),
+        "hi" to mapOf("home" to "होम", "search" to "खोजें", "calc" to "कैलकुलेटर", "hisab" to "हिसाब", "profile" to "प्रोफ़ाइल", "items" to "काम", "bill" to "बिल", "mila" to "मिला", "baki" to "बाकी", "add_pay" to "+ पैसा मिला", "reset" to "नया हिसाब", "all_time" to "पूरा", "save" to "सेव करें", "login" to "लॉगिन / डेटा वापस लाएं", "lang" to "भाषा", "lock" to "स्क्रीन लॉक", "backup" to "बैकअप", "restore" to "रीस्टोर", "logout" to "लॉगआउट", "photo" to "फोटो लगाएं", "add_f" to "+ नया फर्नीचर जोड़ें"),
+        "mr" to mapOf("home" to "होम", "search" to "शोधा", "calc" to "कॅल्क्युलेटर", "hisab" to "हिशोब", "profile" to "प्रोफाइल", "items" to "काम", "bill" to "बिल", "mila" to "मिळाले", "baki" to "बाकी", "add_pay" to "+ पैसे मिळाले", "reset" to "नवीन", "all_time" to "संपूर्ण", "save" to "सेव्ह", "login" to "लॉगिन / डेटा परत", "lang" to "भाषा", "lock" to "लॉक", "backup" to "बॅकअप", "restore" to "रिस्टोअर", "logout" to "लॉगआउट", "photo" to "फोटो", "add_f" to "+ नवीन फर्निचर"),
+        "gu" to mapOf("home" to "હોમ", "search" to "શોધો", "calc" to "કેલ્ક્યુલેટર", "hisab" to "હિસાબ", "profile" to "પ્રોફાઇલ", "items" to "કામ", "bill" to "બિલ", "mila" to "મળ્યા", "baki" to "બાકી", "add_pay" to "+ પૈસા", "reset" to "નવું", "all_time" to "બધું", "save" to "સેવ", "login" to "લોગિન / રિકવર", "lang" to "ભાષા", "lock" to "લોક", "backup" to "બેકઅપ", "restore" to "રિસ્ટોર", "logout" to "લોગઆઉટ", "photo" to "ફોટો", "add_f" to "+ ફર્નિચર ઉમેરો"),
+        "pa" to mapOf("home" to "ਹੋਮ", "search" to "ਖੋਜੋ", "calc" to "ਕੈਲਕ", "hisab" to "ਹਿਸਾਬ", "profile" to "ਪ੍ਰੋਫਾਈਲ", "items" to "ਕੰਮ", "bill" to "ਬਿੱਲ", "mila" to "ਮਿਲੇ", "baki" to "ਬਾਕੀ", "add_pay" to "+ ਪੈਸੇ", "reset" to "ਨਵਾਂ", "all_time" to "ਸਾਰਾ", "save" to "ਸੇਵ", "login" to "ਲੌਗਇਨ / ਵਾਪਸ", "lang" to "ਭਾਸ਼ਾ", "lock" to "ਲੌਕ", "backup" to "ਬੈਕਅੱਪ", "restore" to "ਰੀਸਟੋਰ", "logout" to "ਲੌਗਆਉਟ", "photo" to "ਫੋਟੋ", "add_f" to "+ ਫਰਨੀਚਰ ਜੋੜੋ"),
+        "bn" to mapOf("home" to "হোম", "search" to "খুঁজুন", "calc" to "ক্যালক", "hisab" to "হিসাব", "profile" to "প্রোফাইল", "items" to "কাজ", "bill" to "বিল", "mila" to "জমা", "baki" to "বাকি", "add_pay" to "+ টাকা", "reset" to "নতুন", "all_time" to "সব", "save" to "সেভ", "login" to "লগইন / রিকভার", "lang" to "ভাষা", "lock" to "লক", "backup" to "ব্যাকআপ", "restore" to "রিস্টোর", "logout" to "লগআউট", "photo" to "ছবি", "add_f" to "+ ফার্নিচার যোগ"),
+        "ta" to mapOf("home" to "முகப்பு", "search" to "தேடு", "calc" to "கணிப்பான்", "hisab" to "கணக்கு", "profile" to "சுயவிவரம்", "items" to "வேலை", "bill" to "பில்", "mila" to "பெற்றது", "baki" to "பாக்கி", "add_pay" to "+ பணம்", "reset" to "புதிய", "all_time" to "முழு", "save" to "சேமி", "login" to "உள்நுழை", "lang" to "மொழி", "lock" to "பூட்டு", "backup" to "காப்பு", "restore" to "மீட்டமை", "logout" to "வெளியேறு", "photo" to "புகைப்படம்", "add_f" to "+ சேர்"),
+        "te" to mapOf("home" to "హోమ్", "search" to "వెతుకు", "calc" to "క్యాలిక్యులేటర్", "hisab" to "లెక్క", "profile" to "ప్రొఫైల్", "items" to "పని", "bill" to "బిల్లు", "mila" to "వచ్చింది", "baki" to "బాకీ", "add_pay" to "+ డబ్బు", "reset" to "కొత్త", "all_time" to "అన్నీ", "save" to "సేవ్", "login" to "లాగిన్", "lang" to "భాష", "lock" to "లాక్", "backup" to "బ్యాకప్", "restore" to "రీస్టోర్", "logout" to "లాగౌట్", "photo" to "ఫోటో", "add_f" to "+ జోడించు"),
+        "ur" to mapOf("home" to "ہوم", "search" to "تلاش", "calc" to "کیلکولیٹر", "hisab" to "حساب", "profile" to "پروفائل", "items" to "کام", "bill" to "بل", "mila" to "وصول", "baki" to "باقی", "add_pay" to "+ پیسے", "reset" to "نیا", "all_time" to "مکمل", "save" to "محفوظ", "login" to "لاگ ان / ریکور", "lang" to "زبان", "lock" to "لاک", "backup" to "بیک اپ", "restore" to "ریسٹور", "logout" to "لاگ آؤٹ", "photo" to "تصویر", "add_f" to "+ فرنیچر شامل کریں")
     )
 
     private fun t(k: String) = tr[prefs.getString("lang", "hi") ?: "hi"]?.get(k) ?: tr["en"]?.get(k) ?: k
@@ -217,13 +220,13 @@ class MainActivity : ComponentActivity() {
         rootLayout.addView(contentFrame)
 
         navBar = LinearLayout(this).apply { setBackgroundColor(Color.WHITE); elevation = 12f; setPadding(8, 14, 8, 14) }
-        listOf("🏠\n${t("home")}", "🔍\n${t("search")}", "➕\n${t("add")}", "💰\n${t("hisab")}", "⚙️\n${t("profile")}").forEachIndexed { i, lbl ->
+        listOf("🏠\n${t("home")}", "🔍\n${t("search")}", "🧮\n${t("calc")}", "💰\n${t("hisab")}", "⚙️\n${t("profile")}").forEachIndexed { i, lbl ->
             navBar.addView(TextView(this).apply {
                 text = lbl; textSize = 11f; gravity = Gravity.CENTER
-                setTextColor(if (i == currentTab) C_DARK else Color.GRAY)
-                if (i == currentTab) setTypeface(null, Typeface.BOLD)
+                setTextColor(if (i == currentTab && !isAddingFurniture) C_DARK else Color.GRAY)
+                if (i == currentTab && !isAddingFurniture) setTypeface(null, Typeface.BOLD)
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                setOnClickListener { if (i != 2) pendingEditItemIdx = -1; currentTab = i; buildMainUI() }
+                setOnClickListener { isAddingFurniture = false; pendingEditItemIdx = -1; currentTab = i; buildMainUI() }
             })
         }
         rootLayout.addView(navBar)
@@ -233,10 +236,11 @@ class MainActivity : ComponentActivity() {
 
     private fun renderTab() {
         contentFrame.removeAllViews()
+        if (isAddingFurniture) { renderAddEdit(); return }
         when (currentTab) {
             0 -> renderHome(false)
             1 -> renderHome(true)
-            2 -> renderAddEdit()
+            2 -> renderCalc()
             3 -> renderHisab()
             4 -> renderProfile()
         }
@@ -247,7 +251,9 @@ class MainActivity : ComponentActivity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 22, 28, 22) }
         sc.addView(list)
 
-        if (isSearch) {
+        if (!isSearch) {
+            list.addView(pillBtn(t("add_f"), C_GREEN) { pendingEditItemIdx = -1; isAddingFurniture = true; buildMainUI() })
+        } else {
             val et = inputBox("Search model / serial / party / status...", searchQuery)
             et.setOnEditorActionListener { _, _, _ -> searchQuery = et.text.toString().trim(); renderTab(); true }
             list.addView(et)
@@ -275,7 +281,7 @@ class MainActivity : ComponentActivity() {
         for (pair in matched.reversed()) {
             val idx = pair.first; val o = pair.second
             val c = cardBox(Color.WHITE)
-            c.setOnClickListener { pendingEditItemIdx = idx; currentTab = 2; buildMainUI() }
+            c.setOnClickListener { pendingEditItemIdx = idx; isAddingFurniture = true; buildMainUI() }
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val b64 = o.optString("photo")
             if (b64.isNotEmpty()) {
@@ -304,8 +310,8 @@ class MainActivity : ComponentActivity() {
             row.addView(TextView(this).apply {
                 text = "📤"; textSize = 18f; setPadding(10, 8, 10, 8)
                 setOnClickListener {
-                    val msg = "*ZFH Ledger*\n#$${idx + 1} $m [$st]\nParty: $pty\nSize: $sz$srTxt\nAmount: $amtTxt"
-                    shareWithPhotos(msg.replace("$$", "$"), if (b64.isNotEmpty()) listOf(b64) else emptyList())
+                    val msg = "*ZFH Ledger*\n#${idx + 1} $m [$st]\nParty: $pty\nSize: $sz$srTxt\nAmount: $amtTxt"
+                    shareWithPhotos(msg, if (b64.isNotEmpty()) listOf(b64) else emptyList())
                 }
             })
             row.addView(TextView(this).apply {
@@ -322,17 +328,87 @@ class MainActivity : ComponentActivity() {
         contentFrame.addView(sc)
     }
 
+    private fun renderCalc() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 28, 28, 28) }
+        val disp = TextView(this).apply {
+            text = if (calcExpr.isEmpty()) "0" else calcExpr
+            textSize = 36f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            gravity = Gravity.END; setPadding(32, 48, 32, 48)
+            background = GradientDrawable().apply { setColor(C_DARK); cornerRadius = 28f }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 20 }
+        }
+        box.addView(disp)
+
+        val rows = listOf(
+            listOf("C", "⌫", "%", "÷"),
+            listOf("7", "8", "9", "×"),
+            listOf("4", "5", "6", "-"),
+            listOf("1", "2", "3", "+"),
+            listOf("00", "0", ".", "=")
+        )
+        rows.forEach { r ->
+            val rl = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
+            r.forEach { k ->
+                val isOp = k in listOf("÷", "×", "-", "+", "=")
+                val col = when (k) { "=" -> C_GREEN; "C", "⌫" -> C_RED; else -> if (isOp) C_DARK else Color.WHITE }
+                val tc = if (isOp || k in listOf("C", "⌫")) Color.WHITE else C_DARK
+                rl.addView(Button(this).apply {
+                    text = k; textSize = 22f; setTextColor(tc); isAllCaps = false
+                    background = GradientDrawable().apply { setColor(col); cornerRadius = 24f }
+                    layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(8, 8, 8, 8) }
+                    setOnClickListener {
+                        when (k) {
+                            "C" -> calcExpr = ""
+                            "⌫" -> if (calcExpr.isNotEmpty()) calcExpr = calcExpr.dropLast(1)
+                            "=" -> calcExpr = evalCalc(calcExpr)
+                            else -> calcExpr += k
+                        }
+                        disp.text = if (calcExpr.isEmpty()) "0" else calcExpr
+                    }
+                })
+            }
+            box.addView(rl)
+        }
+        contentFrame.addView(box)
+    }
+
+    private fun evalCalc(expr: String): String = try {
+        val clean = expr.replace("×", "*").replace("÷", "/")
+        val tokens = Regex("(?<=[+\\-*/%])|(?=[+\\-*/%])").split(clean).filter { it.isNotEmpty() }.toMutableList()
+        if (tokens.isEmpty()) "" else {
+            var i = 1
+            while (i < tokens.size - 1) {
+                val op = tokens[i]
+                if (op == "*" || op == "/" || op == "%") {
+                    val a = tokens[i - 1].toDouble(); val b = tokens[i + 1].toDouble()
+                    val r = when (op) { "*" -> a * b; "/" -> if (b == 0.0) 0.0 else a / b; else -> a % b }
+                    tokens[i - 1] = r.toString(); tokens.removeAt(i); tokens.removeAt(i)
+                } else i += 2
+            }
+            var res = tokens[0].toDouble()
+            i = 1
+            while (i < tokens.size - 1) {
+                val b = tokens[i + 1].toDouble()
+                res = if (tokens[i] == "+") res + b else res - b
+                i += 2
+            }
+            if (res % 1.0 == 0.0) res.toLong().toString() else String.format(Locale.US, "%.2f", res)
+        }
+    } catch (_: Exception) { "Error" }
+
     private fun renderAddEdit() {
         val sc = ScrollView(this)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(34, 24, 34, 24) }
         sc.addView(box)
+
+        box.addView(pillBtn("⬅️ Back to Home", Color.DKGRAY) { isAddingFurniture = false; pendingEditItemIdx = -1; buildMainUI() })
 
         val arr = getArr("items")
         val editObj = if (pendingEditItemIdx in 0 until arr.length()) arr.getJSONObject(pendingEditItemIdx) else null
         tempPhotoB64 = editObj?.optString("photo") ?: ""
 
         val img = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, 320).apply { bottomMargin = 16 }
+            layoutParams = LinearLayout.LayoutParams(-1, 300).apply { bottomMargin = 16 }
             setBackgroundColor(Color.parseColor("#E0E0E0")); scaleType = ImageView.ScaleType.CENTER_CROP
             if (tempPhotoB64.isNotEmpty()) b64ToBmp(tempPhotoB64)?.let { setImageBitmap(it) }
         }
@@ -365,7 +441,7 @@ class MainActivity : ComponentActivity() {
             }
             if (editObj != null) arr.put(pendingEditItemIdx, obj) else arr.put(obj)
             prefs.edit().putString("items", arr.toString()).apply()
-            pendingEditItemIdx = -1; syncToCloud(); currentTab = 0; buildMainUI()
+            pendingEditItemIdx = -1; isAddingFurniture = false; syncToCloud(); currentTab = 0; buildMainUI()
         }
 
         box.addView(pillBtn("💾 ${t("save")}", C_GREEN) {
@@ -389,9 +465,7 @@ class MainActivity : ComponentActivity() {
             text = "🎙️"; textSize = 18f; setTextColor(Color.WHITE)
             background = GradientDrawable().apply { setColor(C_GREEN); cornerRadius = 24f }
             layoutParams = LinearLayout.LayoutParams(120, -2).apply { bottomMargin = 14 }
-            setOnClickListener {
-                startVoice { spoken -> et.setText(if (digitsOnly) spoken.filter { it.isDigit() } else spoken) }
-            }
+            setOnClickListener { startVoice { spoken -> et.setText(if (digitsOnly) spoken.filter { it.isDigit() } else spoken) } }
         })
     }
 
@@ -434,14 +508,13 @@ class MainActivity : ComponentActivity() {
         }.apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
         box.addView(topRow)
 
-        var cnt = 0; var bill = 0; var mila = 0; var expSum = 0
-        val photos = mutableListOf<String>()
+        val matchedItems = mutableListOf<Pair<Int, JSONObject>>()
+        var bill = 0; var mila = 0; var expSum = 0
         for (i in 0 until items.length()) {
             val o = items.getJSONObject(i)
             val pty = o.optString("party").ifEmpty { "General" }
             if ((selectedParty == "ALL" || pty == selectedParty) && o.optLong("ts", 0L) in hisabStartMs..hisabEndMs) {
-                cnt++; bill += o.optInt("amount", 0)
-                val ph = o.optString("photo"); if (ph.isNotEmpty() && photos.size < 10) photos.add(ph)
+                matchedItems.add(i to o); bill += o.optInt("amount", 0)
             }
         }
         val payList = mutableListOf<Pair<Int, JSONObject>>()
@@ -462,16 +535,15 @@ class MainActivity : ComponentActivity() {
 
         box.addView(cardBox(C_DARK).apply {
             addView(TextView(context).apply {
-                text = "Party: $selectedParty | ${t("items")}: $cnt\n${t("bill")}: ₹$bill | ${t("mila")}: ₹$mila\n🪵 Expense: ₹$expSum | 💰 Profit: ₹$profit"
+                text = "Party: $selectedParty | ${t("items")}: ${matchedItems.size}\n${t("bill")}: ₹$bill | ${t("mila")}: ₹$mila\n🪵 Expense: ₹$expSum | 💰 Profit: ₹$profit"
                 textSize = 14f; setTextColor(Color.WHITE)
             })
             addView(TextView(context).apply { text = "${t("baki")}: ₹$baki"; textSize = 21f; setTypeface(null, Typeface.BOLD); setTextColor(C_GOLD); setPadding(0, 10, 0, 0) })
         })
 
         box.addView(pillBtn(t("add_pay"), C_GREEN) { showPayDialog(-1, null) })
-        box.addView(pillBtn("📤 WhatsApp Bill + Photos Share", C_DARK) {
-            val txt = "*ZFH Ledger - Hisab ($selectedParty)*\nItems: $cnt\nTotal Bill: ₹$bill\nReceived: ₹$mila\n*Balance Due: ₹$baki*"
-            shareWithPhotos(txt, photos)
+        box.addView(pillBtn("📄 Share Full PDF (WhatsApp)", C_DARK) {
+            shareFullPdfBill(selectedParty, matchedItems, payList, bill, mila, baki)
         })
         box.addView(pillBtn("🔄 ${t("reset")}", C_RED) {
             AlertDialog.Builder(this).setTitle("Reset Hisab?").setMessage("Clear items & payments?")
@@ -493,6 +565,77 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun shareFullPdfBill(party: String, items: List<Pair<Int, JSONObject>>, pays: List<Pair<Int, JSONObject>>, bill: Int, mila: Int, baki: Int) {
+        try {
+            val pdf = PdfDocument()
+            var pageNum = 1
+            var page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNum).create())
+            var c = page.canvas
+            val pTitle = Paint().apply { color = C_DARK; textSize = 20f; isFakeBoldText = true }
+            val pBold = Paint().apply { color = Color.BLACK; textSize = 12f; isFakeBoldText = true }
+            val pText = Paint().apply { color = Color.DKGRAY; textSize = 11f }
+            val pLine = Paint().apply { color = Color.LTGRAY; strokeWidth = 1f }
+
+            val shop = prefs.getString("user_shop", "")?.ifEmpty { "ZFH Ledger" } ?: "ZFH Ledger"
+            c.drawText("$shop — Hisab Bill ($party)", 30f, 40f, pTitle)
+            c.drawText("Date: ${SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date())}   |   Items: ${items.size}", 30f, 60f, pText)
+            c.drawText("Total Bill: ₹$bill   |   Received: ₹$mila   |   Balance Due: ₹$baki", 30f, 78f, pBold)
+            c.drawLine(30f, 88f, 565f, 88f, pLine)
+
+            var y = 105f
+            for ((idx, o) in items) {
+                if (y > 750f) {
+                    pdf.finishPage(page); pageNum++
+                    page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNum).create())
+                    c = page.canvas; y = 40f
+                }
+                val b64 = o.optString("photo")
+                if (b64.isNotEmpty()) b64ToBmp(b64)?.let { bmp ->
+                    val sc = Bitmap.createScaledBitmap(bmp, 60, 60, true)
+                    c.drawBitmap(sc, 30f, y, null)
+                }
+                val x = if (b64.isNotEmpty()) 102f else 30f
+                val m = o.optString("model").ifEmpty { "No Model" }
+                val sr = o.optString("serial").ifEmpty { "-" }
+                val sz = o.optString("size").ifEmpty { "-" }
+                val amt = o.optInt("amount", 0)
+                c.drawText("#${idx + 1} $m [${o.optString("status").ifEmpty { "Working" }}]", x, y + 16f, pBold)
+                c.drawText("Party: ${o.optString("party").ifEmpty { "General" }} | Size: $sz | Sr: $sr", x, y + 32f, pText)
+                c.drawText("Amount: ${if (amt > 0) "₹$amt" else "Pending"}  •  ${o.optString("date")}", x, y + 48f, pBold)
+                c.drawLine(30f, y + 68f, 565f, y + 68f, pLine)
+                y += 78f
+            }
+            if (pays.isNotEmpty()) {
+                if (y > 740f) { pdf.finishPage(page); page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pageNum).create()); c = page.canvas; y = 40f }
+                c.drawText("Payments Received:", 30f, y + 14f, pBold); y += 28f
+                for ((_, p) in pays) {
+                    if (y > 780f) { pdf.finishPage(page); page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pageNum).create()); c = page.canvas; y = 40f }
+                    c.drawText("• ₹${p.optInt("amount")} (${p.optString("note")}) - ${p.optString("date")}", 36f, y, pText); y += 16f
+                }
+            }
+            pdf.finishPage(page)
+
+            val colUri = if (Build.VERSION.SDK_INT >= 29) MediaStore.Downloads.EXTERNAL_CONTENT_URI else MediaStore.Files.getContentUri("external")
+            val cv = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "ZFH_Bill_${System.currentTimeMillis()}.pdf")
+                put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+            }
+            val uri = contentResolver.insert(colUri, cv)
+            if (uri != null) {
+                contentResolver.openOutputStream(uri)?.use { pdf.writeTo(it) }
+                pdf.close()
+                val msg = "*$shop - Hisab ($party)*\nTotal Bill: ₹$bill | Received: ₹$mila | *Balance: ₹$baki*"
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "application/pdf"; putExtra(Intent.EXTRA_STREAM, uri); putExtra(Intent.EXTRA_TEXT, msg)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }, "Share PDF Bill"))
+                return
+            }
+            pdf.close()
+        } catch (_: Exception) {}
+        toast("Sharing as text..."); shareWithPhotos("*ZFH Ledger ($party)*\nBill: ₹$bill | Mila: ₹$mila | Baki: ₹$baki", emptyList())
+    }
+
     private fun shareWithPhotos(txt: String, photos: List<String>) {
         val uris = ArrayList<Uri>()
         photos.forEachIndexed { idx, b64 ->
@@ -503,21 +646,12 @@ class MainActivity : ComponentActivity() {
                     put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
                 }
                 contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)?.let { u ->
-                    contentResolver.openOutputStream(u)?.use { it.write(bytes) }
-                    uris.add(u)
+                    contentResolver.openOutputStream(u)?.use { it.write(bytes) }; uris.add(u)
                 }
             } catch (_: Exception) {}
         }
-        val intent = if (uris.size == 1) {
-            Intent(Intent.ACTION_SEND).apply {
-                type = "image/jpeg"; putExtra(Intent.EXTRA_STREAM, uris[0]); putExtra(Intent.EXTRA_TEXT, txt)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        } else if (uris.size > 1) {
-            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                type = "image/*"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris); putExtra(Intent.EXTRA_TEXT, txt)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+        val intent = if (uris.isNotEmpty()) {
+            Intent(Intent.ACTION_SEND).apply { type = "image/jpeg"; putExtra(Intent.EXTRA_STREAM, uris[0]); putExtra(Intent.EXTRA_TEXT, txt); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         } else {
             Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, txt) }
         }
