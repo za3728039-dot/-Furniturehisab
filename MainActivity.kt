@@ -189,5 +189,107 @@ class MainActivity : ComponentActivity() {
             val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
             val req = DownloadManager.Request(Uri.parse(dlUrl))
                 .setTitle("ZFH Ledger v$ver").setDescription("Downloading update...")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_
-                                           
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ZFH-Ledger-v$ver.apk")
+            val dlId = dm.enqueue(req)
+            toast("Downloading v$ver in app...")
+
+            Thread {
+                var done = false
+                while (!done) {
+                    Thread.sleep(1000)
+                    val cur: Cursor = dm.query(DownloadManager.Query().setFilterById(dlId))
+                    if (cur.moveToFirst()) {
+                        val st = cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        if (st == DownloadManager.STATUS_SUCCESSFUL) {
+                            done = true
+                            val uri = dm.getUriForDownloadedFile(dlId)
+                            runOnUiThread {
+                                try {
+                                    startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, "application/vnd.android.package-archive")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    })
+                                } catch (_: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl))) }
+                            }
+                        } else if (st == DownloadManager.STATUS_FAILED) {
+                            done = true; runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl))) }
+                        }
+                    }
+                    cur.close()
+                }
+            }.start()
+        } catch (_: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl))) }
+    }
+
+    private fun showBlockedScreen() {
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.WHITE); setPadding(48, 48, 48, 48)
+            addView(TextView(context).apply { text = "⛔ Account Blocked"; textSize = 24f; setTypeface(null, Typeface.BOLD); setTextColor(C_RED) })
+            addView(TextView(context).apply { text = "Access restricted by admin."; textSize = 15f; setPadding(0, 16, 0, 0) })
+        })
+    }
+
+    private fun showRegistration() {
+        val sc = ScrollView(this).apply { setBackgroundColor(bgCol()) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 64, 48, 48) }
+        sc.addView(box); box.setOnApplyWindowInsetsListener { v, i -> applyInsets(v, i) }
+
+        box.addView(pillBtn("🌐 ${t("lang")}: ${langs.find { it.first == (prefs.getString("lang", "hi") ?: "hi") }?.second}", C_GREEN) { pickLanguage { showRegistration() } })
+        box.addView(TextView(this).apply { text = "ZFH Ledger"; textSize = 28f; setTypeface(null, Typeface.BOLD); setTextColor(if (isDark()) C_GOLD else C_DARK); setPadding(0, 24, 0, 12) })
+
+        var dpB64 = prefs.getString("user_dp", "") ?: ""
+        val dpImg = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(150, 150).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = 12 }
+            setBackgroundColor(Color.LTGRAY); scaleType = ImageView.ScaleType.CENTER_CROP
+            if (dpB64.isNotEmpty()) b64ToBmp(dpB64)?.let { setImageBitmap(it) }
+        }
+        box.addView(dpImg)
+        box.addView(pillBtn("📷 ${t("photo")}", Color.DKGRAY) { pickPhoto { b -> dpB64 = b; b64ToBmp(b)?.let { dpImg.setImageBitmap(it) } } })
+
+        val etName = inputBox("Full Name *", prefs.getString("user_name", "") ?: "")
+        val etPhone = inputBox("10-Digit Mobile Number *", prefs.getString("user_phone", "") ?: "", InputType.TYPE_CLASS_PHONE)
+        val etShop = inputBox("Shop / Karkhana Name (Optional)", prefs.getString("user_shop", "") ?: "")
+        box.addView(etName); box.addView(etPhone); box.addView(etShop)
+
+        box.addView(pillBtn(t("login"), C_DARK) {
+            val nm = etName.text.toString().trim(); val ph = etPhone.text.toString().trim(); val sh = etShop.text.toString().trim()
+            if (ph.length != 10 || !ph.all { it.isDigit() }) { toast("Enter valid 10-digit number"); return@pillBtn }
+            if (nm.isEmpty()) { toast("Enter your name"); return@pillBtn }
+            prefs.edit().putString("user_name", nm).putString("user_phone", ph).putString("user_shop", sh).putString("user_dp", dpB64).apply()
+            toast("Checking cloud data...")
+            recoverFromCloud(ph) { startAppFlow() }
+        })
+        setContentView(sc)
+    }
+
+    private fun buildMainUI() {
+        rootLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bgCol()) }
+        rootLayout.setOnApplyWindowInsetsListener { v, i -> applyInsets(v, i) }
+
+        rootLayout.addView(LinearLayout(this).apply {
+            setBackgroundColor(C_DARK); setPadding(36, 26, 36, 26); gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(context).apply { text = "ZFH Ledger"; textSize = 20f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            addView(TextView(context).apply { text = "🌐"; textSize = 20f; setPadding(16, 6, 16, 6); setOnClickListener { pickLanguage { buildMainUI() } } })
+        })
+
+        contentFrame = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
+        rootLayout.addView(contentFrame)
+
+        navBar = LinearLayout(this).apply { setBackgroundColor(navCol()); elevation = 12f; setPadding(8, 14, 8, 14) }
+        listOf("🏠\n${t("home")}", "🧮\n${t("calc")}", "🔍\n${t("search")}", "💰\n${t("hisab")}", "⚙️\n${t("profile")}").forEachIndexed { i, lbl ->
+            navBar.addView(TextView(this).apply {
+                text = lbl; textSize = 11f; gravity = Gravity.CENTER
+                setTextColor(if (i == currentTab && !isAddingFurniture) (if (isDark()) C_GOLD else C_DARK) else Color.GRAY)
+                if (i == currentTab && !isAddingFurniture) setTypeface(null, Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                setOnClickListener { isAddingFurniture = false; pendingEditItemIdx = -1; currentTab = i; buildMainUI() }
+            })
+        }
+        rootLayout.addView(navBar)
+        setContentView(rootLayout)
+        renderTab()
+    }
+
+    private fun renderTab() {
+        contentFrame.r
