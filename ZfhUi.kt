@@ -24,17 +24,45 @@ fun MainActivity.showReg() {
     val img = ImageView(this).apply { layoutParams = LinearLayout.LayoutParams(150, 150).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = 12 }; setBackgroundColor(Color.LTGRAY); scaleType = ImageView.ScaleType.CENTER_CROP; if (dp.isNotEmpty()) b64ToBmp(dp)?.let { setImageBitmap(it) } }
     box.addView(img); box.addView(pillBtn("📷 ${t("ph")}", Color.DKGRAY) { pickPhoto { b -> dp = b; b64ToBmp(b)?.let { img.setImageBitmap(it) } } })
     val eN = inBox("Full Name *", prefs.getString("user_name", "") ?: ""); val eP = inBox("10-Digit Mobile *", prefs.getString("user_phone", "") ?: "", InputType.TYPE_CLASS_PHONE)
-    val ePin = inBox("4-Digit PIN *", prefs.getString("user_pin", "") ?: "", InputType.TYPE_CLASS_NUMBER); val eS = inBox("Shop Name (Optional)", prefs.getString("user_shop", "") ?: "")
-    box.addView(eN); box.addView(eP); box.addView(ePin); box.addView(eS)
+    val ePin = inBox("4-Digit PIN *", prefs.getString("user_pin", "") ?: "", InputType.TYPE_CLASS_NUMBER); val eSec = inBox("Security Answer (City / Pet) *", prefs.getString("user_sec", "") ?: ""); val eS = inBox("Shop Name (Optional)", prefs.getString("user_shop", "") ?: "")
+    box.addView(eN); box.addView(eP); box.addView(ePin); box.addView(eSec); box.addView(eS)
     box.addView(pillBtn(t("login"), C_DARK) {
-        val nm = eN.text.toString().trim(); val ph = eP.text.toString().trim(); val pin = ePin.text.toString().trim()
+        val nm = eN.text.toString().trim(); val ph = eP.text.toString().trim(); val pin = ePin.text.toString().trim(); val sec = eSec.text.toString().trim()
         if (ph.length != 10 || !ph.all { it.isDigit() }) { toast("Enter 10-digit number"); return@pillBtn }
         if (pin.length != 4 || !pin.all { it.isDigit() }) { toast("Enter 4-digit PIN"); return@pillBtn }
-        if (nm.isEmpty()) { toast("Enter name"); return@pillBtn }
+        if (nm.isEmpty() || sec.isEmpty()) { toast("Enter name & security answer"); return@pillBtn }
+        val lockUntil = prefs.getLong("lock_until", 0L)
+        if (System.currentTimeMillis() < lockUntil) {
+            val mins = ((lockUntil - System.currentTimeMillis()) / 60000L) + 1
+            AlertDialog.Builder(this).setTitle("🔒 Account Locked").setMessage("3 गलत कोशिशों के कारण लॉगिन $mins मिनट के लिए बंद है। आप नीचे 'Forgot PIN?' से अपना PIN रीसेट कर सकते हैं।").setPositiveButton("OK", null).show()
+            return@pillBtn
+        }
         toast("Checking cloud...")
         recoverCloud(ph, pin) { ok ->
-            if (ok) { prefs.edit().putString("user_name", nm).putString("user_phone", ph).putString("user_pin", pin).putString("user_shop", eS.text.toString().trim()).putString("user_dp", dp).apply(); startFlow() }
+            if (ok) {
+                prefs.edit().putInt("wrong_tries", 0).putLong("lock_until", 0L).putString("user_name", nm).putString("user_phone", ph).putString("user_pin", pin).putString("user_sec", sec).putString("user_shop", eS.text.toString().trim()).putString("user_dp", dp).apply()
+                startFlow()
+            } else {
+                val tries = prefs.getInt("wrong_tries", 0) + 1
+                if (tries >= 3) {
+                    prefs.edit().putInt("wrong_tries", 0).putLong("lock_until", System.currentTimeMillis() + 15 * 60 * 1000L).apply()
+                    AlertDialog.Builder(this).setTitle("🔒 3 गलत कोशिशें!").setMessage("सुरक्षा के लिए लॉगिन 15 मिनट के लिए लॉक हो गया है। सही PIN याद न हो तो '🔑 Forgot PIN?' से रीसेट करें।").setPositiveButton("OK", null).show()
+                } else {
+                    prefs.edit().putInt("wrong_tries", tries).apply()
+                    toast("गलत PIN! (${3 - tries} कोशिश बाकी)")
+                }
+            }
         }
+    })
+    box.addView(pillBtn("🔑 Forgot PIN?", Color.DKGRAY) {
+        val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 10) }
+        val fP = inBox("10-Digit Mobile", "", InputType.TYPE_CLASS_PHONE); val fA = inBox("Security Answer", ""); val fN = inBox("New 4-Digit PIN", "", InputType.TYPE_CLASS_NUMBER)
+        l.addView(fP); l.addView(fA); l.addView(fN)
+        AlertDialog.Builder(this).setTitle("🔑 Reset PIN").setView(l).setPositiveButton("Reset") { _, _ ->
+            val p = fP.text.toString().trim(); val np = fN.text.toString().trim()
+            if (p.length == 10 && np.length == 4 && np.all { it.isDigit() }) resetPinCloud(p, fA.text.toString(), np) { ok -> if (ok) { toast("PIN Updated! Now Login"); eP.setText(p); ePin.setText(np) } }
+            else toast("Enter valid 10-digit number & 4-digit PIN")
+        }.setNegativeButton("Cancel", null).show()
     }); setContentView(sc)
 }
 
