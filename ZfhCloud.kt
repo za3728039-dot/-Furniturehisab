@@ -24,6 +24,7 @@ fun MainActivity.regCloud() {
                 put("name", prefs.getString("user_name", ""))
                 put("phone", ph)
                 put("pin", prefs.getString("user_pin", ""))
+                put("sec", prefs.getString("user_sec", ""))
                 put("shop", prefs.getString("user_shop", ""))
                 put("lang", prefs.getString("lang", "hi"))
                 put("lastSeen", SimpleDateFormat("dd/MM/yyyy hh:mm a", Locale.getDefault()).format(Date()))
@@ -44,6 +45,7 @@ fun MainActivity.syncCloud() {
             }
             val data = JSONObject().apply {
                 put("pin", prefs.getString("user_pin", ""))
+                put("sec", prefs.getString("user_sec", ""))
                 put("items", lightItems)
                 put("payments", getArr("payments"))
                 put("expenses", getArr("expenses"))
@@ -115,3 +117,26 @@ fun MainActivity.showTrash() {
 fun MainActivity.showZoom(phs: List<String>) { val d = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen); val sc = ScrollView(this).apply { setBackgroundColor(Color.BLACK) }; val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16, 40, 16, 40) }; phs.forEach { b64 -> col.addView(ImageView(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 900).apply { bottomMargin = 20 }; scaleType = ImageView.ScaleType.FIT_CENTER; b64ToBmp(b64)?.let { setImageBitmap(it) }; setOnClickListener { d.dismiss() } }) }; sc.addView(col); d.setContentView(sc); d.show() }
 fun MainActivity.sharePhotos(txt: String, phs: List<String>) { val uris = ArrayList<Uri>(); phs.forEachIndexed { idx, b64 -> try { val cv = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME, "ZFH_${System.currentTimeMillis()}_$idx.jpg"); put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg") }; contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)?.let { u -> contentResolver.openOutputStream(u)?.use { it.write(Base64.decode(b64, Base64.DEFAULT)) }; uris.add(u) } } catch (_: Exception) {} }; val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).apply { type = "image/jpeg"; putExtra(Intent.EXTRA_STREAM, uris[0]); putExtra(Intent.EXTRA_TEXT, txt); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) } else if (uris.size > 1) Intent(Intent.ACTION_SEND_MULTIPLE).apply { type = "image/*"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris); putExtra(Intent.EXTRA_TEXT, txt); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) } else Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, txt) }; startActivity(Intent.createChooser(i, "Share")) }
 fun MainActivity.startVoice(cb: (String) -> Unit) { voiceCb = cb; try { vocL.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM) }) } catch (_: Exception) { toast("Voice not supported") } }
+
+fun MainActivity.resetPinCloud(ph: String, ans: String, newPin: String, done: (Boolean) -> Unit) {
+    Thread {
+        var ok = false
+        try {
+            val c = (URL("$FB_URL/data/$ph.json").openConnection() as HttpURLConnection).apply { connectTimeout = 7000 }
+            val txt = c.inputStream.bufferedReader().readText(); c.disconnect()
+            if (txt != "null" && txt.trim().startsWith("{")) {
+                val o = JSONObject(txt)
+                val saved = o.optString("sec", "").trim().lowercase()
+                if (saved.isNotEmpty() && saved == ans.trim().lowercase()) {
+                    o.put("pin", newPin); httpPut("$FB_URL/data/$ph.json", o.toString())
+                    prefs.edit().putString("user_pin", newPin).putString("user_sec", ans.trim()).apply()
+                    ok = true
+                }
+            }
+        } catch (_: Exception) {}
+        runOnUiThread {
+            if (!ok) toast("❌ Wrong number or security answer!")
+            done(ok)
+        }
+    }.start()
+}
