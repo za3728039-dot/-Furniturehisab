@@ -40,6 +40,13 @@ fun MainActivity.renderBill(box: LinearLayout) {
     })
     box.addView(pillBtn(t("add_pay"), C_GREEN) { showPay(-1, null) })
     box.addView(pillBtn("📄 ${t("pdf")}", C_DARK) { sharePdf(selectedParty, mItems, pList, bill, mila, baki) })
+    if (baki > 0) {
+        val shop = prefs.getString("user_shop", "")?.ifEmpty { "ZFH Ledger" } ?: "ZFH Ledger"
+        box.addView(pillBtn("📲 Baki Reminder (₹$baki)", Color.parseColor("#128C7E")) {
+            val msg = "नमस्ते ${if (selectedParty == "ALL") "" else selectedParty},\n*$shop* का आपका हिसाब:\nकुल बिल: ₹$bill\nमिला: ₹$mila\n*बाकी बकाया: ₹$baki*\nकृपया समय पर भुगतान करें। धन्यवाद!"
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, msg) }, "Send Reminder"))
+        })
+    }
     box.addView(pillBtn("🔄 ${t("reset")}", C_RED) { AlertDialog.Builder(this).setTitle("Reset?").setPositiveButton("Yes") { _, _ -> prefs.edit().putString("items", "[]").putString("payments", "[]").apply(); syncCloud(); renderTab() }.setNegativeButton("No", null).show() })
     for ((idx, p) in pList.reversed()) {
         box.addView(cardBox(cardCol()).apply {
@@ -56,8 +63,11 @@ fun MainActivity.sharePdf(party: String, items: List<Pair<Int, JSONObject>>, pay
     try {
         val pdf = PdfDocument(); var pn = 1; var page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, pn).create()); var c = page.canvas
         val pT = Paint().apply { color = C_DARK; textSize = 20f; isFakeBoldText = true }; val pB = Paint().apply { color = Color.BLACK; textSize = 12f; isFakeBoldText = true }; val pS = Paint().apply { color = Color.DKGRAY; textSize = 11f }; val pL = Paint().apply { color = Color.LTGRAY; strokeWidth = 1f }
+        val pSt = Paint().apply { color = if (baki <= 0) C_GREEN else C_RED; textSize = 14f; isFakeBoldText = true }
         val shop = prefs.getString("user_shop", "")?.ifEmpty { "ZFH Ledger" } ?: "ZFH Ledger"
-        c.drawText("$shop — Hisab ($party)".take(44), 30f, 40f, pT); c.drawText("Items: ${items.size} | Bill: ₹$bill | Mila: ₹$mila | Baki: ₹$baki", 30f, 65f, pB); c.drawLine(30f, 78f, 565f, 78f, pL)
+        c.drawText("$shop — Hisab ($party)".take(44), 30f, 40f, pT)
+        c.drawText(if (baki <= 0) "PAID ✅" else "BAKI: ₹$baki", 460f, 40f, pSt)
+        c.drawText("Items: ${items.size} | Bill: ₹$bill | Mila: ₹$mila | Baki: ₹$baki", 30f, 65f, pB); c.drawLine(30f, 78f, 565f, 78f, pL)
         var y = 95f
         for ((idx, o) in items) {
             if (y > 750f) { pdf.finishPage(page); page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pn).create()); c = page.canvas; y = 40f }
