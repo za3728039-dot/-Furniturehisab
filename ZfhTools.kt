@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.text.InputType
-import android.util.Base64
 import android.view.Gravity
 import android.widget.*
 import org.json.*
@@ -209,4 +208,19 @@ fun MainActivity.renderKar(box: LinearLayout) {
 fun MainActivity.renderMon(box: LinearLayout) {
     val fmt = SimpleDateFormat("MMM yyyy", Locale.getDefault()); val mB = linkedMapOf<String, Int>(); val mE = linkedMapOf<String, Int>()
     val items = getArr("items"); val exps = getArr("expenses")
-    for (i in 0 until items.length()) { val o = items.getJSONObject(i); val m = fmt.format(Date(o.optLong("ts", System.currentTimeMill
+    for (i in 0 until items.length()) { val o = items.getJSONObject(i); val m = fmt.format(Date(o.optLong("ts", System.currentTimeMillis()))); mB[m] = (mB[m] ?: 0) + o.optInt("amount", 0) }
+    for (i in 0 until exps.length()) { val e = exps.getJSONObject(i); val m = fmt.format(Date(e.optLong("ts", System.currentTimeMillis()))); mE[m] = (mE[m] ?: 0) + e.optInt("amount", 0) }
+    val ms = (mB.keys + mE.keys).distinct(); val mx = ms.maxOfOrNull { mB[it] ?: 1 }?.coerceAtLeast(1) ?: 1
+    for (m in ms) { val b = mB[m] ?: 0; val e = mE[m] ?: 0; box.addView(cardBox(cardCol()).apply { addView(TextView(context).apply { text = "📅 $m — Bill: ₹$b | Exp: ₹$e | Profit: ₹${b - e}"; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(if (isDark()) C_GOLD else C_DARK) }); addView(ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply { max = mx; progress = b; setPadding(0, 10, 0, 0) }) }) }
+}
+
+fun MainActivity.showPay(idx: Int, old: JSONObject?) {
+    val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 10) }
+    val eP = inBox("Party", old?.optString("party") ?: if (selectedParty == "ALL") "General" else selectedParty); val eA = inBox("Amount (₹)", if (old != null) old.optInt("amount").toString() else "", InputType.TYPE_CLASS_NUMBER); val eN = inBox("Note", old?.optString("note") ?: "Cash")
+    l.addView(eP); l.addView(eA); l.addView(eN)
+    AlertDialog.Builder(this).setTitle(t("add_pay")).setView(l).setPositiveButton(t("save")) { _, _ ->
+        val a = eA.text.toString().toIntOrNull() ?: return@setPositiveButton; val arr = getArr("payments"); val ts = old?.optLong("ts") ?: System.currentTimeMillis()
+        val o = JSONObject().apply { put("party", eP.text.toString().trim().ifEmpty { "General" }); put("amount", a); put("note", eN.text.toString().trim()); put("date", old?.optString("date") ?: SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(ts))); put("ts", ts) }
+        if (idx >= 0) arr.put(idx, o) else arr.put(o); prefs.edit().putString("payments", arr.toString()).apply(); syncCloud(); renderTab()
+    }.setNegativeButton("Cancel", null).show()
+}
