@@ -20,6 +20,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Extract and Prepare Project
         run: |
           mkdir -p extracted ~/.android
@@ -27,21 +30,19 @@ jobs:
           ZIP_FILE=$(find . -maxdepth 4 -iname "*.zip" | head -n 1)
           if [ -n "$ZIP_FILE" ]; then
             unzip -q -o "$ZIP_FILE" -d extracted
-          else
-            ls -la
           fi
-          TARGET_DIR=$(find extracted . -type d -path "*/src/main/java/com/example/furniturehisab" | head -n 1)
+          TARGET_DIR=$(find extracted -type d -path "*/src/main/java/com/example/furniturehisab" | head -n 1)
           if [ -z "$TARGET_DIR" ]; then
             TARGET_DIR="extracted/app/src/main/java/com/example/furniturehisab"
             mkdir -p "$TARGET_DIR"
           fi
           cp ./*.kt "$TARGET_DIR/"
-          MANIFEST=$(find extracted . -name "AndroidManifest.xml" | head -n 1)
+          MANIFEST=$(find extracted -name "AndroidManifest.xml" | head -n 1)
           if [ -n "$MANIFEST" ] && ! grep -q "REQUEST_INSTALL_PACKAGES" "$MANIFEST"; then
             sed -i 's/<application/<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"\/>\n    <application/' "$MANIFEST"
           fi
           if [ -f "1795709308008.jpg" ]; then
-            RES_DIR=$(find extracted . -type d -path "*/app/src/main/res" | head -n 1)
+            RES_DIR=$(find extracted -type d -path "*/app/src/main/res" | head -n 1)
             if [ -n "$RES_DIR" ]; then
               mkdir -p "$RES_DIR/mipmap-xhdpi" "$RES_DIR/mipmap-xxhdpi"
               cp "1795709308008.jpg" "$RES_DIR/mipmap-xhdpi/zfh_icon.jpg" 2>/dev/null || true
@@ -50,13 +51,9 @@ jobs:
           fi
 
       - name: Build Debug APK
+        working-directory: extracted
         run: |
-          GW=$(find extracted . -name "gradlew" | head -n 1)
-          if [ -z "$GW" ]; then echo "NO GRADLEW FOUND"; ls -la; ls -la extracted; exit 1; fi
-          GDIR=$(dirname "$GW")
-          cd "$GDIR"
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          gradle assembleDebug
           APK=$(find . -name "app-debug.apk" | head -n 1)
           cp "$APK" "$GITHUB_WORKSPACE/ZFH-Ledger.apk"
 
