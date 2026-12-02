@@ -1,0 +1,147 @@
+package com.example.furniturehisab
+
+import android.app.*
+import android.content.*
+import android.graphics.*
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.provider.MediaStore
+import android.speech.RecognizerIntent
+import android.text.*
+import android.util.Base64
+import android.view.*
+import android.widget.*
+import org.json.*
+import java.text.SimpleDateFormat
+import java.util.*
+
+fun MainActivity.showReg() {
+    val sc = ScrollView(this).apply { setBackgroundColor(bgCol()) }; val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 64, 48, 48) }
+    sc.addView(box); box.setOnApplyWindowInsetsListener { v, i -> applyInsets(v, i) }
+    box.addView(pillBtn("🌐 ${t("lang")}: ${ZFH_LANGS.find { it.first == (prefs.getString("lang", "hi") ?: "hi") }?.second}", C_GREEN) { pickLang { showReg() } })
+    box.addView(TextView(this).apply { text = "ZFH Ledger"; textSize = 28f; setTypeface(null, Typeface.BOLD); setTextColor(if (isDark()) C_GOLD else C_DARK); setPadding(0, 20, 0, 12) })
+    var dp = prefs.getString("user_dp", "") ?: ""
+    val img = ImageView(this).apply { layoutParams = LinearLayout.LayoutParams(150, 150).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = 12 }; setBackgroundColor(Color.LTGRAY); scaleType = ImageView.ScaleType.CENTER_CROP; if (dp.isNotEmpty()) b64ToBmp(dp)?.let { setImageBitmap(it) } }
+    box.addView(img); box.addView(pillBtn("📷 ${t("ph")}", Color.DKGRAY) { pickPhoto { b -> dp = b; b64ToBmp(b)?.let { img.setImageBitmap(it) } } })
+    val eN = inBox("Full Name *", prefs.getString("user_name", "") ?: ""); val eP = inBox("10-Digit Mobile *", prefs.getString("user_phone", "") ?: "", InputType.TYPE_CLASS_PHONE)
+    val ePin = inBox("4-Digit PIN *", prefs.getString("user_pin", "") ?: "", InputType.TYPE_CLASS_NUMBER); val eS = inBox("Shop Name (Optional)", prefs.getString("user_shop", "") ?: "")
+    box.addView(eN); box.addView(eP); box.addView(ePin); box.addView(eS)
+    box.addView(pillBtn(t("login"), C_DARK) {
+        val nm = eN.text.toString().trim(); val ph = eP.text.toString().trim(); val pin = ePin.text.toString().trim()
+        if (ph.length != 10 || !ph.all { it.isDigit() }) { toast("Enter 10-digit number"); return@pillBtn }
+        if (pin.length != 4 || !pin.all { it.isDigit() }) { toast("Enter 4-digit PIN"); return@pillBtn }
+        if (nm.isEmpty()) { toast("Enter name"); return@pillBtn }
+        toast("Checking cloud...")
+        recoverCloud(ph, pin) { ok ->
+            if (ok) { prefs.edit().putString("user_name", nm).putString("user_phone", ph).putString("user_pin", pin).putString("user_shop", eS.text.toString().trim()).putString("user_dp", dp).apply(); startFlow() }
+        }
+    }); setContentView(sc)
+}
+
+fun MainActivity.getPhotos(o: JSONObject): List<String> {
+    val res = mutableListOf<String>()
+    o.optJSONArray("photos")?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotEmpty() }?.let { res.add(it) } }
+    if (res.isEmpty()) o.optString("photo").takeIf { it.isNotEmpty() }?.let { res.add(it) }
+    return res
+}
+
+fun MainActivity.renderHome(isSearch: Boolean) {
+    val sc = ScrollView(this); val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 20, 24, 20) }; sc.addView(box)
+    if (!isSearch) box.addView(pillBtn(t("af"), C_GREEN) { editIdx = -1; tempPhotos.clear(); isAdding = true; buildUI() })
+    if (isSearch) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val et = inBox("${t("search")} (Model / Sr / Party / Date)", searchQuery).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 8 } }
+        row.addView(et); row.addView(pillBtn("Go", C_DARK) { searchQuery = et.text.toString().trim(); renderTab() }.apply { layoutParams = LinearLayout.LayoutParams(-2, -2) }); box.addView(row)
+    }
+    val arr = getArr("items"); var tot = 0; val q = searchQuery.lowercase(); val list = mutableListOf<Pair<Int, JSONObject>>()
+    for (i in 0 until arr.length()) {
+        val o = arr.getJSONObject(i); tot += o.optInt("amount", 0)
+        if (!isSearch || q.isEmpty() || listOf("model", "serial", "size", "party", "status", "date").any { o.optString(it).lowercase().contains(q) }) list.add(i to o)
+    }
+    if (!isSearch) box.addView(cardBox(C_DARK).apply { addView(TextView(context).apply { text = "${t("items")}: ${arr.length()}  |  ${t("bill")}: ₹$tot"; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(C_GOLD) }) })
+    for ((idx, o) in list.reversed()) {
+        box.addView(cardBox(cardCol()).apply {
+            val phs = getPhotos(o); val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            if (phs.isNotEmpty()) {
+                val iv = ImageView(context).apply { layoutParams = LinearLayout.LayoutParams(160, 160).apply { rightMargin = 20 }; scaleType = ImageView.ScaleType.CENTER_CROP; b64ToBmp(phs[0])?.let { setImageBitmap(it) }; setOnClickListener { showZoom(phs) } }
+                row.addView(iv)
+            }
+            val info = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+            val sr = o.optString("serial").let { if (it.isNotEmpty()) "#$it • " else "" }
+            val pTag = if (phs.size > 1) " (📷${phs.size})" else ""
+            info.addView(TextView(context).apply { text = "$sr${o.optString("model").ifEmpty { "Item" }}$pTag"; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(if (isDark()) C_GOLD else C_DARK) })
+            info.addView(TextView(context).apply { text = "Size: ${o.optString("size").ifEmpty { "-" }} | ${o.optString("party").ifEmpty { "General" }}\nStatus: ${o.optString("status").ifEmpty { "Working" }} • ${o.optString("date")}"; textSize = 12f; setTextColor(subCol()) })
+            val amt = o.optInt("amount", 0)
+            info.addView(TextView(context).apply { text = if (amt > 0) "₹$amt" else "Amount Pending"; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(if (amt > 0) C_GREEN else C_RED) })
+            row.addView(info); addView(row)
+            val act = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 14, 0, 0) }
+            act.addView(pillBtn("✏️", Color.DKGRAY) { editIdx = idx; tempPhotos.clear(); tempPhotos.addAll(phs); isAdding = true; buildUI() }.apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 8 } })
+            act.addView(pillBtn("📤", C_GREEN) { sharePhotos("*${o.optString("model")}*\nSize: ${o.optString("size")}\nParty: ${o.optString("party")}\nAmount: ₹$amt", phs) }.apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 8 } })
+            act.addView(pillBtn("🗑️", C_RED) { confirmDel { val tr = getArr("trash"); tr.put(o); val na = JSONArray(); for (j in 0 until arr.length()) if (j != idx) na.put(arr.get(j)); prefs.edit().putString("items", na.toString()).putString("trash", tr.toString()).apply(); syncCloud(); renderTab() } }.apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            addView(act)
+        })
+    }
+    contentFrame.addView(sc)
+}
+
+fun MainActivity.renderAddEdit() {
+    val sc = ScrollView(this); val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 24, 32, 24) }; sc.addView(box)
+    val old = if (editIdx >= 0) getArr("items").optJSONObject(editIdx) else null
+    val phRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    fun refPh() {
+        phRow.removeAllViews()
+        tempPhotos.forEachIndexed { idx, b64 ->
+            val fl = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(150, 150).apply { rightMargin = 10 } }
+            fl.addView(ImageView(this).apply { layoutParams = FrameLayout.LayoutParams(-1, -1); scaleType = ImageView.ScaleType.CENTER_CROP; b64ToBmp(b64)?.let { setImageBitmap(it) }; setOnClickListener { showZoom(tempPhotos) } })
+            fl.addView(TextView(this).apply { text = "✖"; textSize = 12f; setTextColor(Color.WHITE); setBackgroundColor(Color.argb(180, 198, 40, 40)); setPadding(8, 2, 8, 2); layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.END); setOnClickListener { tempPhotos.removeAt(idx); refPh() } })
+            phRow.addView(fl)
+        }
+    }
+    refPh()
+    box.addView(HorizontalScrollView(this).apply { addView(phRow) })
+    box.addView(pillBtn("📷 ${t("ph")} (${tempPhotos.size})", Color.DKGRAY) { pickPhoto { b -> tempPhotos.add(b); refPh() } })
+    val nextSr = (getArr("items").length() + 1).toString()
+    val eM = inBox("Model No.", old?.optString("model") ?: "")
+    val eZ = inBox("Size (e.g. 6x4)", old?.optString("size") ?: "")
+    val eA = inBox("Amount (₹)", if (old != null && old.optInt("amount", 0) > 0) old.optInt("amount").toString() else "", InputType.TYPE_CLASS_NUMBER)
+    box.addView(eM); box.addView(eZ); box.addView(eA)
+
+    val more = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+    val eSr = inBox("Serial No.", old?.optString("serial")?.ifEmpty { nextSr } ?: nextSr)
+    val eP = inBox("Party Name", old?.optString("party") ?: "")
+    val eR = inBox("Rate / Sq.Ft (Optional)", "", InputType.TYPE_CLASS_NUMBER)
+    val sts = arrayOf("Working", "Ready", "Delivered"); var st = old?.optString("status")?.ifEmpty { "Working" } ?: "Working"
+    val sp = Spinner(this).apply { adapter = ArrayAdapter(this@renderAddEdit, android.R.layout.simple_spinner_dropdown_item, sts); setSelection(sts.indexOf(st).coerceAtLeast(0)); onItemSelectedListener = object : AdapterView.OnItemSelectedListener { override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { st = sts[pos] }; override fun onNothingSelected(p: AdapterView<*>?) {} } }
+    val calcW = object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun afterTextChanged(s: Editable?) {
+            val r = eR.text.toString().toDoubleOrNull() ?: return; val pts = eZ.text.toString().lowercase().split("x", "*", "×")
+            if (pts.size >= 2) { val w = pts[0].trim().toDoubleOrNull(); val h = pts[1].trim().toDoubleOrNull(); if (w != null && h != null) eA.setText((w * h * r).toInt().toString()) }
+        }
+    }
+    eZ.addTextChangedListener(calcW); eR.addTextChangedListener(calcW)
+    more.addView(pillBtn("🎙️ Voice Fill", C_DARK) { startVoice { txt -> eM.setText(txt) } })
+    more.addView(eSr); more.addView(eP); more.addView(eR); more.addView(sp)
+    var open = false
+    val mBtn = pillBtn("⋮ ▼ More Options (Serial / Party / Rate / Voice)", Color.DKGRAY) {}
+    mBtn.setOnClickListener { open = !open; more.visibility = if (open) View.VISIBLE else View.GONE; mBtn.text = if (open) "⋮ ▲ Less Options" else "⋮ ▼ More Options (Serial / Party / Rate / Voice)" }
+    box.addView(mBtn); box.addView(more)
+
+    fun saveNow(a: Int) {
+        val arr = getArr("items"); val ts = old?.optLong("ts") ?: System.currentTimeMillis(); val jaPh = JSONArray(); tempPhotos.forEach { jaPh.put(it) }
+        val o = JSONObject().apply {
+            put("serial", eSr.text.toString().trim().ifEmpty { nextSr }); put("model", eM.text.toString().trim()); put("size", eZ.text.toString().trim())
+            put("party", eP.text.toString().trim().ifEmpty { "General" }); put("amount", a); put("status", st); put("photos", jaPh); put("photo", tempPhotos.firstOrNull() ?: "")
+            put("date", old?.optString("date") ?: SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(ts))); put("ts", ts)
+        }
+        if (editIdx >= 0) arr.put(editIdx, o) else arr.put(o); prefs.edit().putString("items", arr.toString()).apply(); syncCloud()
+        isAdding = false; editIdx = -1; tempPhotos.clear(); currentTab = 0; buildUI()
+    }
+    box.addView(pillBtn(t("save"), C_GREEN) {
+        val a = eA.text.toString().toIntOrNull() ?: 0
+        if (a == 0) AlertDialog.Builder(this).setTitle("Amount खाली है").setMessage("बिना Amount के सेव करें?").setPositiveButton("Yes") { _, _ -> saveNow(0) }.setNegativeButton("No", null).show()
+        else saveNow(a)
+    })
+    contentFrame.addView(sc)
+}
