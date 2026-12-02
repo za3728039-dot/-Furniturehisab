@@ -35,7 +35,7 @@ fun MainActivity.renderBill(box: LinearLayout) {
     for (i in 0 until exps.length()) { val e = exps.getJSONObject(i); if (e.optLong("ts", 0L) in hisabStartMs..hisabEndMs) expS += e.optInt("amount", 0) }
     val baki = bill - mila
     box.addView(cardBox(C_DARK).apply {
-        addView(TextView(context).apply { text = "Party: $selectedParty \vert{}${t("items")}: ${mItems.size}\n${t("bill")}: ₹$bill \vert{}${t("mila")}: ₹$mila\n🪵 ${t("exp")}: ₹$expS \vert{} 💰 Profit: ₹${bill - expS}"; textSize = 14f; setTextColor(Color.WHITE) })
+        addView(TextView(context).apply { text = "Party: $selectedParty | ${t("items")}: ${mItems.size}\n${t("bill")}: ₹$bill | ${t("mila")}: ₹$mila\n🪵 ${t("exp")}: ₹$expS | 💰 Profit: ₹${bill - expS}"; textSize = 14f; setTextColor(Color.WHITE) })
         addView(TextView(context).apply { text = "${t("baki")}: ₹$baki"; textSize = 21f; setTypeface(null, Typeface.BOLD); setTextColor(C_GOLD); setPadding(0, 10, 0, 0) })
     })
     box.addView(pillBtn(t("add_pay"), C_GREEN) { showPay(-1, null) })
@@ -57,14 +57,14 @@ fun MainActivity.sharePdf(party: String, items: List<Pair<Int, JSONObject>>, pay
         val pdf = PdfDocument(); var pn = 1; var page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, pn).create()); var c = page.canvas
         val pT = Paint().apply { color = C_DARK; textSize = 20f; isFakeBoldText = true }; val pB = Paint().apply { color = Color.BLACK; textSize = 12f; isFakeBoldText = true }; val pS = Paint().apply { color = Color.DKGRAY; textSize = 11f }; val pL = Paint().apply { color = Color.LTGRAY; strokeWidth = 1f }
         val shop = prefs.getString("user_shop", "")?.ifEmpty { "ZFH Ledger" } ?: "ZFH Ledger"
-        c.drawText("$shop — Hisab ($party)".take(44), 30f, 40f, pT); c.drawText("Items: ${items.size} \vert{} Bill: ₹$bill | Mila: ₹$mila \vert{} Baki: ₹$baki", 30f, 65f, pB); c.drawLine(30f, 78f, 565f, 78f, pL)
+        c.drawText("$shop — Hisab ($party)".take(44), 30f, 40f, pT); c.drawText("Items: ${items.size} | Bill: ₹$bill | Mila: ₹$mila | Baki: ₹$baki", 30f, 65f, pB); c.drawLine(30f, 78f, 565f, 78f, pL)
         var y = 95f
         for ((idx, o) in items) {
             if (y > 750f) { pdf.finishPage(page); page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pn).create()); c = page.canvas; y = 40f }
             val phs = getPhotos(o); if (phs.isNotEmpty()) b64ToBmp(phs[0])?.let { c.drawBitmap(Bitmap.createScaledBitmap(it, 60, 60, true), 30f, y, null) }
             val x = if (phs.isNotEmpty()) 102f else 30f; val amt = o.optInt("amount", 0); val pTag = if (phs.size > 1) " (+${phs.size - 1} pics)" else ""
-            c.drawText("#${idx + 1}${o.optString("model").ifEmpty { "Item" }} [${o.optString("status").ifEmpty { "Working" }}]$pTag".take(54), x, y + 16f, pB)
-            c.drawText("Party: ${o.optString("party").ifEmpty { "General" }} | Size: ${o.optString("size").ifEmpty { "-" }} \vert{} Sr: ${o.optString("serial").ifEmpty { "-" }}".take(58), x, y + 32f, pS)
+            c.drawText("#${idx + 1} ${o.optString("model").ifEmpty { "Item" }} [${o.optString("status").ifEmpty { "Working" }}]$pTag".take(54), x, y + 16f, pB)
+            c.drawText("Party: ${o.optString("party").ifEmpty { "General" }} | Size: ${o.optString("size").ifEmpty { "-" }} | Sr: ${o.optString("serial").ifEmpty { "-" }}".take(58), x, y + 32f, pS)
             c.drawText("Amount: ${if (amt > 0) "₹$amt" else "Pending"} • ${o.optString("date")}", x, y + 48f, pB); c.drawLine(30f, y + 68f, 565f, y + 68f, pL); y += 78f
         }
         if (pays.isNotEmpty()) {
@@ -77,10 +77,10 @@ fun MainActivity.sharePdf(party: String, items: List<Pair<Int, JSONObject>>, pay
         val uri = contentResolver.insert(col, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, "ZFH_Bill_${System.currentTimeMillis()}.pdf"); put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf") })
         if (uri != null) {
             contentResolver.openOutputStream(uri)?.use { pdf.writeTo(it) }; pdf.close()
-            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "application/pdf"; putExtra(Intent.EXTRA_STREAM, uri); putExtra(Intent.EXTRA_TEXT, "*$shop ($party)*\nBill: ₹$bill | Mila: ₹$mila \vert{} *Baki: ₹$baki*"); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Share PDF")); return
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "application/pdf"; putExtra(Intent.EXTRA_STREAM, uri); putExtra(Intent.EXTRA_TEXT, "*$shop ($party)*\nBill: ₹$bill | Mila: ₹$mila | *Baki: ₹$baki*"); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Share PDF")); return
         }; pdf.close()
     } catch (_: Exception) {}
-    sharePhotos("*ZFH ($party)*\nBill: ₹$bill | Mila: ₹$mila \vert{} Baki: ₹$baki", emptyList())
+    sharePhotos("*ZFH ($party)*\nBill: ₹$bill | Mila: ₹$mila | Baki: ₹$baki", emptyList())
 }
 
 fun MainActivity.renderExp(box: LinearLayout) {
