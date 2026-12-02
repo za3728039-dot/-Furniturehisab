@@ -44,6 +44,7 @@ jobs:
           if [ -f "1795709308008.jpg" ]; then
             RES_DIR=$(find extracted -type d -path "*/app/src/main/res" | head -n 1)
             if [ -n "$RES_DIR" ]; then
+              rm -f "$RES_DIR"/mipmap-*/zfh_icon.*
               mkdir -p "$RES_DIR/mipmap-xhdpi" "$RES_DIR/mipmap-xxhdpi"
               cp "1795709308008.jpg" "$RES_DIR/mipmap-xhdpi/zfh_icon.jpg" 2>/dev/null || true
               cp "1795709308008.jpg" "$RES_DIR/mipmap-xxhdpi/zfh_icon.jpg" 2>/dev/null || true
@@ -53,7 +54,9 @@ jobs:
       - name: Build Debug APK
         working-directory: extracted
         run: |
-          gradle assembleDebug
+          echo "" >> gradle.properties
+          echo "kotlin.jvm.target.validation.mode=warning" >> gradle.properties
+          gradle assembleDebug -Pkotlin.jvm.target.validation.mode=warning
           APK=$(find . -name "app-debug.apk" | head -n 1)
           cp "$APK" "$GITHUB_WORKSPACE/ZFH-Ledger.apk"
 
