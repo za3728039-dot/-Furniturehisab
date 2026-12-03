@@ -37,6 +37,7 @@ jobs:
             mkdir -p "$TARGET_DIR"
           fi
           cp ./*.kt "$TARGET_DIR/"
+          MANIFEST=$(find extracted -name "AndroidManifest.xml" | head -n 1)
           if [ -f "1795709308008.jpg" ]; then
             RES_DIR=$(find extracted -type d -path "*/app/src/main/res" | head -n 1)
             if [ -n "$RES_DIR" ]; then
@@ -44,6 +45,9 @@ jobs:
               mkdir -p "$RES_DIR/mipmap-xhdpi" "$RES_DIR/mipmap-xxhdpi"
               cp "1795709308008.jpg" "$RES_DIR/mipmap-xhdpi/zfh_icon.jpg" 2>/dev/null || true
               cp "1795709308008.jpg" "$RES_DIR/mipmap-xxhdpi/zfh_icon.jpg" 2>/dev/null || true
+            fi
+            if [ -n "$MANIFEST" ]; then
+              sed -i 's/@mipmap\/ic_launcher_round/@mipmap\/zfh_icon/g; s/@mipmap\/ic_launcher/@mipmap\/zfh_icon/g; s/Furniture Hisab/ZFH Ledger/g' "$MANIFEST"
             fi
           fi
 
