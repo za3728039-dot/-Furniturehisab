@@ -21,10 +21,11 @@ import java.net.URL
 import java.util.*
 
 class MainActivity : ComponentActivity() {
-    val APP_VER = 8
+    val APP_VER = 9
     val FB_URL = "https://zfh-ledger-default-rtdb.firebaseio.com"
-    val BLOCK_URL = "https://raw.githubusercontent.com/za3728039-dot/-Furniturehisab/main/blocked.txt"
-    val VER_URL = "https://raw.githubusercontent.com/za3728039-dot/-Furniturehisab/main/version.txt"
+    val BLOCK_URL = "https://cdn.jsdelivr.net/gh/za3728039-dot/-Furniturehisab@main/blocked.txt"
+    val VER_URL = "https://cdn.jsdelivr.net/gh/za3728039-dot/-Furniturehisab@main/version.txt"
+    val VER_RAW = "https://raw.githubusercontent.com/za3728039-dot/-Furniturehisab/main/version.txt"
     val C_DARK = Color.parseColor("#0B4628")
     val C_GREEN = Color.parseColor("#0D6832")
     val C_GOLD = Color.parseColor("#FFD43B")
@@ -80,16 +81,21 @@ class MainActivity : ComponentActivity() {
         Thread { var blk = false; try { blk = URL("$BLOCK_URL?t=${System.currentTimeMillis()}").readText().lines().any { it.trim() == ph } } catch (_: Exception) {}; runOnUiThread { if (blk) setContentView(TextView(this).apply { text = "⛔ Account Blocked"; textSize = 24f; setTextColor(C_RED); gravity = Gravity.CENTER }) else { buildUI(); regCloud(); checkUpdate(false) } } }.start()
     }
 
+    private fun readUrl(u: String): String {
+        val c = (URL("$u?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply { useCaches = false; setRequestProperty("Cache-Control", "no-cache"); connectTimeout = 7000; readTimeout = 7000 }
+        val txt = c.inputStream.bufferedReader().readText(); c.disconnect(); return txt
+    }
+
     fun checkUpdate(manual: Boolean) {
         Thread {
             try {
-                val c = (URL("$VER_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply { useCaches = false; setRequestProperty("Cache-Control", "no-cache"); connectTimeout = 6000 }
-                val lines = c.inputStream.bufferedReader().readText().lines().map { it.trim() }.filter { it.isNotEmpty() }; c.disconnect()
+                val raw = try { readUrl(VER_URL) } catch (_: Exception) { readUrl(VER_RAW) }
+                val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
                 val latest = lines.getOrNull(0)?.toIntOrNull() ?: 0; val dl = lines.getOrNull(1) ?: ""
                 runOnUiThread {
                     if (latest > APP_VER && dl.startsWith("http") && !updOpen) {
                         updOpen = true
-                        AlertDialog.Builder(this).setTitle("🆕 Update Available (v$latest)").setMessage("ZFH Ledger का नया वर्ज़न आ गया है! ऐप के अंदर ही डाउनलोड और इंस्टॉल करें?")
+                        AlertDialog.Builder(this).setTitle("🆕 Update Available (v$latest)").setMessage("ZFH Ledger का नया वर्ज़न आ गया है! अभी डाउनलोड करें?")
                             .setPositiveButton("Update Now") { _, _ -> updOpen = false; downloadInApp(dl, latest) }
                             .setNegativeButton("Later") { _, _ -> updOpen = false }.setOnDismissListener { updOpen = false }.show()
                     } else if (manual) toast("App is up to date (v$APP_VER)!")
