@@ -24,7 +24,7 @@ fun MainActivity.pickLang(d: () -> Unit) = AlertDialog.Builder(this).setTitle("�
 
 fun MainActivity.showHelp(step: Int = 0) {
     val hi = (prefs.getString("lang", "hi") ?: "hi") == "hi"
-    if (!::rootLayout.isInitialized) {
+    if ((prefs.getString("user_phone", "") ?: "").length != 10) {
         val regSteps = if (hi) listOf(
             "1️⃣ मोबाइल नंबर (Auto-Fix)" to "अपना 10-अंक का नंबर डालें — अगर 91 या +91 (12 अंक) भी डल जाए तो ऐप खुद आख़िरी 10 अंक ले लेगा।",
             "2️⃣ 4-Digit PIN सुरक्षा" to "अपना 4-अंक का गुप्त PIN बनाएं। बिना सही PIN के कोई आपका डेटा नहीं खोल सकता (3 गलत कोशिशों पर 15-मिनट लॉक)।",
