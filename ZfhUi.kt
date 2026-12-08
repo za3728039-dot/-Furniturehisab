@@ -18,17 +18,26 @@ import java.util.*
 fun MainActivity.showReg() {
     val sc = ScrollView(this).apply { setBackgroundColor(bgCol()) }; val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 64, 48, 48) }
     sc.addView(box); box.setOnApplyWindowInsetsListener { v, i -> applyInsets(v, i) }
-    box.addView(pillBtn("🌐 ${t("lang")}: ${ZFH_LANGS.find { it.first == (prefs.getString("lang", "hi") ?: "hi") }?.second}", C_GREEN) { pickLang { showReg() } })
-    box.addView(TextView(this).apply { text = "ZFH Ledger"; textSize = 28f; setTypeface(null, Typeface.BOLD); setTextColor(if (isDark()) C_GOLD else C_DARK); setPadding(0, 20, 0, 12) })
+    val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    topRow.addView(pillBtn("🌐 ${ZFH_LANGS.find { it.first == (prefs.getString("lang", "hi") ?: "hi") }?.second}", C_GREEN) { pickLang { showReg() } }.apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 10 } })
+    topRow.addView(pillBtn("❓ How to Use", C_DARK) { showHelp() }.apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+    box.addView(topRow)
+    box.addView(TextView(this).apply { text = "ZFH Ledger"; textSize = 28f; setTypeface(null, Typeface.BOLD); setTextColor(if (isDark()) C_GOLD else C_DARK); setPadding(0, 16, 0, 12) })
     var dp = prefs.getString("user_dp", "") ?: ""
     val img = ImageView(this).apply { layoutParams = LinearLayout.LayoutParams(150, 150).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = 12 }; setBackgroundColor(Color.LTGRAY); scaleType = ImageView.ScaleType.CENTER_CROP; if (dp.isNotEmpty()) b64ToBmp(dp)?.let { setImageBitmap(it) } }
     box.addView(img); box.addView(pillBtn("📷 ${t("ph")}", Color.DKGRAY) { pickPhoto { b -> dp = b; b64ToBmp(b)?.let { img.setImageBitmap(it) } } })
-    val eN = inBox("Full Name *", prefs.getString("user_name", "") ?: ""); val eP = inBox("10-Digit Mobile *", prefs.getString("user_phone", "") ?: "", InputType.TYPE_CLASS_PHONE)
-    val ePin = inBox("4-Digit PIN *", prefs.getString("user_pin", "") ?: "", InputType.TYPE_CLASS_NUMBER); val eSec = inBox("Security Answer (City / Pet) *", prefs.getString("user_sec", "") ?: ""); val eS = inBox("Shop Name (Optional)", prefs.getString("user_shop", "") ?: "")
+    val eN = inBox("Full Name *", prefs.getString("user_name", "") ?: "")
+    val eP = inBox("10-Digit Mobile (91/0 auto-fix) *", prefs.getString("user_phone", "") ?: "", InputType.TYPE_CLASS_PHONE).apply { filters = arrayOf(InputFilter.LengthFilter(13)) }
+    val ePin = inBox("4-Digit PIN *", prefs.getString("user_pin", "") ?: "", InputType.TYPE_CLASS_NUMBER).apply { filters = arrayOf(InputFilter.LengthFilter(4)) }
+    val eSec = inBox("Security Answer (City / Pet) *", prefs.getString("user_sec", "") ?: "")
+    val eS = inBox("Shop Name (Optional)", prefs.getString("user_shop", "") ?: "")
     box.addView(eN); box.addView(eP); box.addView(ePin); box.addView(eSec); box.addView(eS)
     box.addView(pillBtn(t("login"), C_DARK) {
-        val nm = eN.text.toString().trim(); val ph = eP.text.toString().trim(); val pin = ePin.text.toString().trim(); val sec = eSec.text.toString().trim()
-        if (ph.length != 10 || !ph.all { it.isDigit() }) { toast("Enter 10-digit number"); return@pillBtn }
+        val nm = eN.text.toString().trim()
+        val rawPh = eP.text.toString().filter { it.isDigit() }
+        val ph = if (rawPh.length >= 10) rawPh.takeLast(10) else rawPh
+        val pin = ePin.text.toString().trim(); val sec = eSec.text.toString().trim()
+        if (ph.length != 10) { toast("Enter valid 10-digit number"); return@pillBtn }
         if (pin.length != 4 || !pin.all { it.isDigit() }) { toast("Enter 4-digit PIN"); return@pillBtn }
         if (nm.isEmpty() || sec.isEmpty()) { toast("Enter name & security answer"); return@pillBtn }
         val lockUntil = prefs.getLong("lock_until", 0L)
@@ -56,10 +65,13 @@ fun MainActivity.showReg() {
     })
     box.addView(pillBtn("🔑 Forgot PIN?", Color.DKGRAY) {
         val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 10) }
-        val fP = inBox("10-Digit Mobile", "", InputType.TYPE_CLASS_PHONE); val fA = inBox("Security Answer", ""); val fN = inBox("New 4-Digit PIN", "", InputType.TYPE_CLASS_NUMBER)
+        val fP = inBox("10-Digit Mobile", "", InputType.TYPE_CLASS_PHONE).apply { filters = arrayOf(InputFilter.LengthFilter(13)) }
+        val fA = inBox("Security Answer", "")
+        val fN = inBox("New 4-Digit PIN", "", InputType.TYPE_CLASS_NUMBER).apply { filters = arrayOf(InputFilter.LengthFilter(4)) }
         l.addView(fP); l.addView(fA); l.addView(fN)
         AlertDialog.Builder(this).setTitle("🔑 Reset PIN").setView(l).setPositiveButton("Reset") { _, _ ->
-            val p = fP.text.toString().trim(); val np = fN.text.toString().trim()
+            val rp = fP.text.toString().filter { it.isDigit() }; val p = if (rp.length >= 10) rp.takeLast(10) else rp
+            val np = fN.text.toString().trim()
             if (p.length == 10 && np.length == 4 && np.all { it.isDigit() }) resetPinCloud(p, fA.text.toString(), np) { ok -> if (ok) { toast("PIN Updated! Now Login"); eP.setText(p); ePin.setText(np) } }
             else toast("Enter valid 10-digit number & 4-digit PIN")
         }.setNegativeButton("Cancel", null).show()
@@ -132,7 +144,22 @@ fun MainActivity.renderAddEdit() {
     val eM = inBox("Model No.", old?.optString("model") ?: "")
     val eZ = inBox("Size (e.g. 6x4)", old?.optString("size") ?: "")
     val eA = inBox("Amount (₹)", if (old != null && old.optInt("amount", 0) > 0) old.optInt("amount").toString() else "", InputType.TYPE_CLASS_NUMBER)
-    box.addView(eM); box.addView(eZ); box.addView(eA)
+    fun add3Dot(et: EditText, lbl: String) {
+        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        et.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 8; bottomMargin = 14 }
+        val dot = pillBtn("⋮", C_DARK) {
+            AlertDialog.Builder(this).setTitle(lbl).setItems(arrayOf("🎙️ Mic (Voice Fill)", "✏️ Clear & Edit", "📋 Paste")) { _, w ->
+                if (w == 0) startVoice { txt -> et.setText(if (et == eA) txt.filter { it.isDigit() } else txt) }
+                else if (w == 1) { et.setText(""); et.requestFocus() }
+                else {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.primaryClip?.getItemAt(0)?.text?.toString()?.let { et.setText(it) }
+                }
+            }.show()
+        }.apply { textSize = 18f; layoutParams = LinearLayout.LayoutParams(120, -2).apply { bottomMargin = 14 } }
+        r.addView(et); r.addView(dot); box.addView(r)
+    }
+    add3Dot(eM, "Model No."); add3Dot(eZ, "Size"); add3Dot(eA, "Amount (₹)")
 
     val more = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
     val eSr = inBox("Serial No.", old?.optString("serial")?.ifEmpty { nextSr } ?: nextSr)
