@@ -21,7 +21,7 @@ import java.net.URL
 import java.util.*
 
 class MainActivity : ComponentActivity() {
-    val APP_VER = 9
+    val APP_VER = 10
     val FB_URL = "https://zfh-ledger-default-rtdb.firebaseio.com"
     val BLOCK_URL = "https://cdn.jsdelivr.net/gh/za3728039-dot/-Furniturehisab@main/blocked.txt"
     val VER_URL = "https://cdn.jsdelivr.net/gh/za3728039-dot/-Furniturehisab@main/version.txt"
@@ -130,7 +130,8 @@ class MainActivity : ComponentActivity() {
         rootLayout.addView(LinearLayout(this).apply {
             setBackgroundColor(C_DARK); setPadding(36, 24, 36, 24); gravity = Gravity.CENTER_VERTICAL
             addView(TextView(context).apply { text = "ZFH Ledger"; textSize = 20f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
-            addView(TextView(context).apply { text = "🌐"; textSize = 20f; setPadding(16, 6, 16, 6); setOnClickListener { pickLang { buildUI() } } })
+            addView(TextView(context).apply { text = "❓"; textSize = 19f; setPadding(14, 6, 14, 6); setOnClickListener { showHelp() } })
+            addView(TextView(context).apply { text = "🌐"; textSize = 20f; setPadding(14, 6, 8, 6); setOnClickListener { pickLang { buildUI() } } })
         })
         contentFrame = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }; rootLayout.addView(contentFrame)
         val nav = LinearLayout(this).apply { setBackgroundColor(if (isDark()) Color.parseColor("#1A1A1A") else Color.WHITE); elevation = 12f; setPadding(8, 14, 8, 14) }
@@ -143,6 +144,10 @@ class MainActivity : ComponentActivity() {
             })
         }
         rootLayout.addView(nav); setContentView(rootLayout); renderTab()
+        if (!prefs.getBoolean("seen_guide", false)) {
+            prefs.edit().putBoolean("seen_guide", true).apply()
+            showHelp()
+        }
     }
 
     fun renderTab() {
