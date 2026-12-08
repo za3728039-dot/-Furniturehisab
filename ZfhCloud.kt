@@ -4,6 +4,7 @@ import android.app.*
 import android.content.*
 import android.graphics.*
 import android.net.Uri
+import android.os.*
 import android.provider.MediaStore
 import android.speech.RecognizerIntent
 import android.util.Base64
@@ -31,28 +32,48 @@ fun MainActivity.regCloud() {
             }.toString())
         } catch (_: Exception) {}
     }.start()
+    startAutoBackup()
 }
 
-fun MainActivity.syncCloud() {
+fun MainActivity.startAutoBackup() {
+    val last = prefs.getLong("last_cloud_ts", 0L)
+    if (System.currentTimeMillis() - last >= 3600000L) syncCloud(false)
+    val h = Handler(Looper.getMainLooper())
+    h.postDelayed(object : Runnable {
+        override fun run() {
+            if ((prefs.getString("user_phone", "") ?: "").length == 10) syncCloud(false)
+            h.postDelayed(this, 3600000L)
+        }
+    }, 3600000L)
+}
+
+fun MainActivity.syncCloud(manual: Boolean = false) {
     val ph = prefs.getString("user_phone", "") ?: return
     if (ph.length != 10) return
+    if (manual) toast("☁️ Cloud Backup हो रहा है...")
     Thread {
+        var ok = false
         try {
-            val lightItems = JSONArray(); val rawItems = getArr("items")
-            for (i in 0 until rawItems.length()) {
-                val o = JSONObject(rawItems.getJSONObject(i).toString())
-                o.remove("photo"); o.remove("photos"); lightItems.put(o)
-            }
+            val items = getArr("items")
             val data = JSONObject().apply {
                 put("pin", prefs.getString("user_pin", ""))
                 put("sec", prefs.getString("user_sec", ""))
-                put("items", lightItems)
+                put("items", items)
                 put("payments", getArr("payments"))
                 put("expenses", getArr("expenses"))
                 put("karigars", getArr("karigars"))
+                put("trash", getArr("trash"))
             }
             httpPut("$FB_URL/data/$ph.json", data.toString())
+            val now = System.currentTimeMillis()
+            val lbl = SimpleDateFormat("dd/MM hh:mm a", Locale.getDefault()).format(Date(now))
+            prefs.edit().putLong("last_cloud_ts", now).putString("last_cloud_str", lbl).apply()
+            ok = true
         } catch (_: Exception) {}
+        if (manual) runOnUiThread {
+            if (ok) toast("✅ Cloud Backup Saved! (${getArr("items").length()} items)")
+            else toast("❌ Internet चेक करें, Backup नहीं हो पाया")
+        }
     }.start()
 }
 
@@ -60,8 +81,18 @@ fun MainActivity.recoverCloud(ph: String, pin: String, done: (Boolean) -> Unit) 
     Thread {
         var ok = true
         try {
-            val c = (URL("$FB_URL/data/$ph.json").openConnection() as HttpURLConnection).apply { connectTimeout = 7000 }
-            val txt = c.inputStream.bufferedReader().readText(); c.disconnect()
+            var txt = ""
+            try {
+                val c = (URL("$FB_URL/data/$ph.json").openConnection() as HttpURLConnection).apply { connectTimeout = 8000; readTimeout = 8000 }
+                txt = c.inputStream.bufferedReader().readText(); c.disconnect()
+            } catch (_: Exception) {}
+            if (txt == "null" || !txt.trim().startsWith("{")) {
+                try {
+                    val c2 = (URL("$FB_URL/$ph.json").openConnection() as HttpURLConnection).apply { connectTimeout = 8000; readTimeout = 8000 }
+                    val t2 = c2.inputStream.bufferedReader().readText(); c2.disconnect()
+                    if (t2.trim().startsWith("{")) txt = t2
+                } catch (_: Exception) {}
+            }
             if (txt != "null" && txt.trim().startsWith("{")) {
                 val o = JSONObject(txt)
                 val savedPin = o.optString("pin", "")
@@ -70,7 +101,10 @@ fun MainActivity.recoverCloud(ph: String, pin: String, done: (Boolean) -> Unit) 
                     runOnUiThread { toast("❌ Wrong PIN for this number!") }
                 } else {
                     val ed = prefs.edit()
-                    listOf("items", "payments", "expenses", "karigars").forEach { if (o.has(it)) ed.putString(it, o.getJSONArray(it).toString()) }
+                    listOf("items", "payments", "expenses", "karigars", "trash").forEach {
+                        if (o.has(it)) ed.putString(it, o.getJSONArray(it).toString())
+                    }
+                    if (o.optString("sec", "").isNotEmpty()) ed.putString("user_sec", o.optString("sec"))
                     ed.apply()
                 }
             }
@@ -81,7 +115,7 @@ fun MainActivity.recoverCloud(ph: String, pin: String, done: (Boolean) -> Unit) 
 
 fun MainActivity.httpPut(u: String, b: String) {
     val c = (URL(u).openConnection() as HttpURLConnection).apply {
-        requestMethod = "PUT"; setRequestProperty("Content-Type", "application/json"); doOutput = true; connectTimeout = 8000
+        requestMethod = "PUT"; setRequestProperty("Content-Type", "application/json"); doOutput = true; connectTimeout = 15000; readTimeout = 15000
     }
     c.outputStream.use { it.write(b.toByteArray()) }; c.responseCode; c.disconnect()
 }
@@ -91,9 +125,10 @@ fun MainActivity.renderProfile() {
     box.addView(cardBox(C_DARK).apply {
         val r = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val dp = prefs.getString("user_dp", "") ?: ""; if (dp.isNotEmpty()) r.addView(ImageView(context).apply { layoutParams = LinearLayout.LayoutParams(120, 120).apply { rightMargin = 20 }; scaleType = ImageView.ScaleType.CENTER_CROP; b64ToBmp(dp)?.let { setImageBitmap(it) } })
-        r.addView(TextView(context).apply { text = "${prefs.getString("user_name", "")}\n📞 ${prefs.getString("user_phone", "")}\n🏪 ${prefs.getString("user_shop", "")?.ifEmpty { "ZFH Ledger" }}\nApp v$APP_VER"; textSize = 15f; setTextColor(Color.WHITE) }); addView(r)
+        r.addView(TextView(context).apply { text = "${prefs.getString("user_name", "")}\n📞 ${prefs.getString("user_phone", "")}\n🏪 ${prefs.getString("user_shop", "")?.ifEmpty { "ZFH Ledger" }}\nApp v$APP_VER\n☁️ Auto Backup (1hr): ${prefs.getString("last_cloud_str", "Pending")}"; textSize = 15f; setTextColor(Color.WHITE) }); addView(r)
     })
-    box.addView(pillBtn("🌐 ${t("lang")}", C_GREEN) { pickLang { buildUI() } })
+    box.addView(pillBtn("☁️ Cloud Backup Now", C_GREEN) { syncCloud(true) })
+    box.addView(pillBtn("🌐 ${t("lang")}", C_DARK) { pickLang { buildUI() } })
     box.addView(pillBtn("🌙 ${t("dm")}: ${if (isDark()) "ON" else "OFF"}", Color.DKGRAY) { prefs.edit().putBoolean("dark_mode", !isDark()).apply(); buildUI() })
     box.addView(pillBtn("🔒 ${t("lock")}: ${if (prefs.getBoolean("lock_on", false)) "ON" else "OFF"}", Color.DKGRAY) { prefs.edit().putBoolean("lock_on", !prefs.getBoolean("lock_on", false)).apply(); renderTab() })
     box.addView(pillBtn("🗑️ ${t("tr")} (${getArr("trash").length()})", Color.DKGRAY) { showTrash() })
