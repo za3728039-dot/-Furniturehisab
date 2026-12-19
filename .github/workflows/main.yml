@@ -37,31 +37,40 @@ jobs:
             mkdir -p "$TARGET_DIR"
           fi
           cp ./*.kt "$TARGET_DIR/"
-          ICON_SRC=$(find . -maxdepth 2 -type f \( -iname "1795709308008.*" -o -iname "icon.*" -o -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \) ! -path "./extracted/*" | head -n 1)
-          if [ -z "$ICON_SRC" ]; then
-            echo "ERROR: Repo mein koi icon image nahi mili!"
-            ls -la
-            exit 1
+          ICON_SRC="./1795709308008.jpg"
+          if [ ! -f "$ICON_SRC" ]; then
+            ICON_SRC=$(find . -maxdepth 2 -type f \( -iname "icon.*" -o -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \) ! -path "./extracted/*" | head -n 1)
           fi
           echo "Using icon: $ICON_SRC"
+          ls -lh "$ICON_SRC"
           sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil
           for RES_DIR in $(find extracted -type d -path "*/src/main/res"); do
+            echo "Fixing res dir: $RES_DIR"
             rm -rf "$RES_DIR"/mipmap-anydpi* "$RES_DIR"/drawable*/ic_launcher*
             rm -f "$RES_DIR"/mipmap-*/ic_launcher* "$RES_DIR"/mipmap-*/zfh_icon*
-            python3 -c "import sys,os; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGBA'); [os.makedirs(os.path.join(sys.argv[2],f),exist_ok=True) or [im.resize((s,s),Image.LANCZOS).save(os.path.join(sys.argv[2],f,n),'PNG') for n in ('zfh_icon.png','ic_launcher.png','ic_launcher_round.png')] for f,s in {'mipmap-mdpi':48,'mipmap-hdpi':72,'mipmap-xhdpi':96,'mipmap-xxhdpi':144,'mipmap-xxxhdpi':192}.items()]" "$ICON_SRC" "$RES_DIR"
+            python3 -c "import sys,os; from PIL import Image,ImageOps; im=ImageOps.exif_transpose(Image.open(sys.argv[1])).convert('RGB'); [os.makedirs(os.path.join(sys.argv[2],f),exist_ok=True) or [im.resize((s,s),Image.LANCZOS).save(os.path.join(sys.argv[2],f,n),'PNG') for n in ('zfh_icon.png','ic_launcher.png','ic_launcher_round.png')] for f,s in {'mipmap-mdpi':48,'mipmap-hdpi':72,'mipmap-xhdpi':96,'mipmap-xxhdpi':144,'mipmap-xxxhdpi':192}.items()]" "$ICON_SRC" "$RES_DIR"
+            ls -lh "$RES_DIR"/mipmap-xxxhdpi/
           done
           for MANIFEST in $(find extracted -name "AndroidManifest.xml"); do
-            sed -i 's/@mipmap\/ic_launcher_round/@mipmap\/zfh_icon/g; s/@mipmap\/ic_launcher/@mipmap\/zfh_icon/g; s/@drawable\/ic_launcher/@mipmap\/zfh_icon/g; s/Furniture Hisab/ZFH Ledger/g' "$MANIFEST"
+            echo "BEFORE $MANIFEST:"
+            grep -E "android:(icon|roundIcon|label)" "$MANIFEST" || true
+            python3 -c "import sys,re; p=sys.argv[1]; s=open(p,'r',encoding='utf-8').read(); s=re.sub(r'android:icon=\"[^\"]+\"','android:icon=\"@mipmap/zfh_icon\"',s); s=re.sub(r'android:roundIcon=\"[^\"]+\"','android:roundIcon=\"@mipmap/zfh_icon\"',s); s=s.replace('Furniture Hisab','ZFH Ledger'); open(p,'w',encoding='utf-8').write(s)" "$MANIFEST"
+            echo "AFTER $MANIFEST:"
+            grep -E "android:(icon|roundIcon|label)" "$MANIFEST" || true
           done
 
       - name: Build Debug APK
         working-directory: extracted
         run: |
+          rm -rf app/build/outputs/apk
           echo "" >> gradle.properties
           echo "kotlin.jvm.target.validation.mode=warning" >> gradle.properties
           gradle assembleDebug -Pkotlin.jvm.target.validation.mode=warning
-          APK=$(find . -name "app-debug.apk" | head -n 1)
+          APK=$(find . -path "*/outputs/apk/debug/*.apk" | head -n 1)
+          echo "Built APK: $APK"
           cp "$APK" "$GITHUB_WORKSPACE/ZFH-Ledger.apk"
+          echo "APK icon entries:"
+          unzip -l "$GITHUB_WORKSPACE/ZFH-Ledger.apk" | grep -iE "zfh_icon|ic_launcher" || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
