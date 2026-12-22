@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
     val VER_RAW = "https://raw.githubusercontent.com/za3728039-dot/-Furniturehisab/main/version.txt"
     val C_DARK = Color.parseColor("#0B4628")
     val C_GREEN = Color.parseColor("#0D6832")
-    val C_GOLD = Color.parseColor("#FFD43B")
+    val C_GOLD = Color.parseColor("#D4AF37")
     val C_RED = Color.parseColor("#C62828")
 
     lateinit var prefs: SharedPreferences
@@ -43,8 +43,8 @@ class MainActivity : ComponentActivity() {
     var editIdx = -1; val tempPhotos = mutableListOf<String>()
 
     fun isDark() = prefs.getBoolean("dark_mode", false)
-    fun bgCol() = if (isDark()) Color.parseColor("#121212") else Color.parseColor("#F2F6F4")
-    fun cardCol() = if (isDark()) Color.parseColor("#1E1E1E") else Color.WHITE
+    fun bgCol() = if (isDark()) Color.parseColor("#0A0F0D") else Color.parseColor("#F2F6F4")
+    fun cardCol() = if (isDark()) Color.parseColor("#131C18") else Color.WHITE
     fun txtCol() = if (isDark()) Color.WHITE else Color.BLACK
     fun subCol() = if (isDark()) Color.parseColor("#BBBBBB") else Color.DKGRAY
 
@@ -63,12 +63,20 @@ class MainActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); val ph = prefs.getString("user_phone", "") ?: ""; if (isUnlocked && ph.length == 10 && !updOpen) checkUpdate(false) }
 
     fun showSplash() {
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(C_DARK)
-            addView(TextView(context).apply { text = "ZFH"; textSize = 48f; setTypeface(null, Typeface.BOLD); setTextColor(C_GOLD); gravity = Gravity.CENTER })
-            addView(TextView(context).apply { text = "Ledger"; textSize = 24f; setTextColor(Color.WHITE); gravity = Gravity.CENTER })
-            addView(TextView(context).apply { text = "Hisab Rakho, Tension Chhodo..."; textSize = 14f; setTextColor(Color.parseColor("#B9E4C9")); setPadding(0, 20, 0, 0); gravity = Gravity.CENTER })
-        }); Handler(Looper.getMainLooper()).postDelayed({ checkSec() }, 900)
+        val sp = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.parseColor("#061A10"))
+            val logo = ImageView(context).apply {
+                setImageResource(R.mipmap.zfh_icon)
+                layoutParams = LinearLayout.LayoutParams(260, 260).apply { bottomMargin = 28 }
+                alpha = 0f; scaleX = 0.7f; scaleY = 0.7f
+            }
+            addView(logo)
+            addView(TextView(context).apply { text = "ZFH LEDGER"; textSize = 30f; setTypeface(null, Typeface.BOLD); setTextColor(C_GOLD); gravity = Gravity.CENTER; letterSpacing = 0.14f })
+            addView(TextView(context).apply { text = "PREMIUM FURNITURE LEDGER"; textSize = 11f; setTextColor(Color.parseColor("#B9E4C9")); setPadding(0, 12, 0, 0); gravity = Gravity.CENTER; letterSpacing = 0.2f })
+            logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(800).start()
+        }
+        setContentView(sp)
+        Handler(Looper.getMainLooper()).postDelayed({ checkSec() }, 1350)
     }
 
     fun checkSec() {
@@ -128,14 +136,29 @@ class MainActivity : ComponentActivity() {
     fun buildUI() {
         rootLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bgCol()) }; rootLayout.setOnApplyWindowInsetsListener { v, i -> applyInsets(v, i) }
         rootLayout.addView(LinearLayout(this).apply {
-            setBackgroundColor(C_DARK); setPadding(36, 24, 36, 24); gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(context).apply { text = "ZFH Ledger"; textSize = 20f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            setBackgroundColor(C_DARK); setPadding(36, 22, 36, 22); gravity = Gravity.CENTER_VERTICAL
+            addView(ImageView(context).apply { setImageResource(R.mipmap.zfh_icon); layoutParams = LinearLayout.LayoutParams(64, 64).apply { rightMargin = 16 } })
+            addView(TextView(context).apply { text = "ZFH Ledger"; textSize = 19f; setTypeface(null, Typeface.BOLD); setTextColor(C_GOLD); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
             addView(TextView(context).apply { text = "❓"; textSize = 19f; setPadding(14, 6, 14, 6); setOnClickListener { showHelp() } })
             addView(TextView(context).apply { text = "🌐"; textSize = 20f; setPadding(14, 6, 8, 6); setOnClickListener { pickLang { buildUI() } } })
         })
-        contentFrame = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }; rootLayout.addView(contentFrame)
-        val nav = LinearLayout(this).apply { setBackgroundColor(if (isDark()) Color.parseColor("#1A1A1A") else Color.WHITE); elevation = 12f; setPadding(8, 14, 8, 14) }
-        listOf("🏠\n${t("home")}", "🧮\n${t("calc")}", "🔍\n${t("search")}", "💰\n${t("hisab")}", "⚙️\n${t("profile")}").forEachIndexed { i, lbl ->
+        val stage = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
+        stage.addView(ImageView(this).apply {
+            setImageResource(R.mipmap.zfh_icon); alpha = 0.08f; scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(540, 540, Gravity.CENTER)
+        })
+        contentFrame = FrameLayout(this).apply { layoutParams = FrameLayout.LayoutParams(-1, -1) }
+        stage.addView(contentFrame); rootLayout.addView(stage)
+        val nav = LinearLayout(this).apply { setBackgroundColor(if (isDark()) Color.parseColor("#0D1612") else Color.WHITE); elevation = 12f; setPadding(8, 14, 8, 14) }
+        val hOpen = isFeatOpen("bill") || isFeatOpen("exp") || isFeatOpen("kar") || isFeatOpen("mon")
+        val tabs = listOf(
+            "🏠\n${t("home")}",
+            "${if (isFeatOpen("calc")) "🧮" else "🔒"}\n${t("calc")}",
+            "${if (isFeatOpen("search")) "🔍" else "🔒"}\n${t("search")}",
+            "${if (hOpen) "💰" else "🔒"}\n${t("hisab")}",
+            "⚙️\n${t("profile")}"
+        )
+        tabs.forEachIndexed { i, lbl ->
             nav.addView(TextView(this).apply {
                 text = lbl; textSize = 11f; gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 setTextColor(if (i == currentTab && !isAdding) (if (isDark()) C_GOLD else C_DARK) else Color.GRAY)
@@ -153,7 +176,13 @@ class MainActivity : ComponentActivity() {
     fun renderTab() {
         contentFrame.removeAllViews()
         if (isAdding) { renderAddEdit(); return }
-        when (currentTab) { 0 -> renderHome(false); 1 -> renderCalc(); 2 -> renderHome(true); 3 -> renderHisab(); 4 -> renderProfile() }
+        when (currentTab) {
+            0 -> renderHome(false)
+            1 -> if (isFeatOpen("calc")) renderCalc() else showLockedFeature("calc", "Calculator", 100)
+            2 -> if (isFeatOpen("search")) renderHome(true) else showLockedFeature("search", "Search", 100)
+            3 -> if (isFeatOpen("bill") || isFeatOpen("exp") || isFeatOpen("kar") || isFeatOpen("mon")) renderHisab() else showLockedFeature("bill", "Hisab (Bill & PDF)", 100)
+            4 -> renderProfile()
+        }
     }
 
     fun pickPhoto(cb: (String) -> Unit) { photoCb = cb; AlertDialog.Builder(this).setTitle(t("ph")).setItems(arrayOf("📷 Camera", "🖼️ Gallery")) { _, w -> if (w == 0) camL.launch(null) else galL.launch("image/*") }.show() }
@@ -163,8 +192,8 @@ class MainActivity : ComponentActivity() {
     fun bmpToB64(b: Bitmap): String { val sc = Bitmap.createScaledBitmap(b, 360, (b.height * 360f / b.width).toInt().coerceAtLeast(1), true); val out = ByteArrayOutputStream(); sc.compress(Bitmap.CompressFormat.JPEG, 55, out); return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP) }
     fun b64ToBmp(s: String) = try { val b = Base64.decode(s, Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size) } catch (_: Exception) { null }
     fun pillBtn(txt: String, col: Int, click: () -> Unit) = Button(this).apply { text = txt; setTextColor(Color.WHITE); isAllCaps = false; textSize = 14f; background = GradientDrawable().apply { setColor(col); cornerRadius = 40f }; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 }; setOnClickListener { click() } }
-    fun cardBox(col: Int) = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(26, 22, 26, 22); background = GradientDrawable().apply { setColor(col); cornerRadius = 26f }; elevation = 4f; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 16 } }
-    fun inBox(h: String, v: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply { hint = h; setText(v); inputType = type; setTextColor(txtCol()); setHintTextColor(Color.GRAY); setPadding(26, 22, 26, 22); background = GradientDrawable().apply { setColor(cardCol()); cornerRadius = 22f; setStroke(2, Color.GRAY) }; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 } }
+    fun cardBox(col: Int) = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(26, 22, 26, 22); background = GradientDrawable().apply { setColor(col); cornerRadius = 26f; if (isDark() || col == C_DARK) setStroke(2, C_GOLD) }; elevation = 4f; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 16 } }
+    fun inBox(h: String, v: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply { hint = h; setText(v); inputType = type; setTextColor(txtCol()); setHintTextColor(Color.GRAY); setPadding(26, 22, 26, 22); background = GradientDrawable().apply { setColor(cardCol()); cornerRadius = 22f; setStroke(2, if (isDark()) C_GOLD else Color.GRAY) }; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 } }
     fun applyInsets(v: View, i: WindowInsets): WindowInsets { if (Build.VERSION.SDK_INT >= 30) { val b = i.getInsets(WindowInsets.Type.systemBars()); v.setPadding(b.left, b.top, b.right, b.bottom) } else { @Suppress("DEPRECATION") v.setPadding(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom) }; return i }
     fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
 }
