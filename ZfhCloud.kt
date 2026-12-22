@@ -5,9 +5,6 @@ import android.content.*
 import android.graphics.*
 import android.net.Uri
 import android.os.*
-import android.provider.MediaStore
-import android.speech.RecognizerIntent
-import android.util.Base64
 import android.view.Gravity
 import android.widget.*
 import org.json.*
@@ -32,16 +29,19 @@ fun MainActivity.regCloud() {
             }.toString())
         } catch (_: Exception) {}
     }.start()
+    checkDailyBonus()
+    pullRewards()
     startAutoBackup()
 }
 
 fun MainActivity.startAutoBackup() {
+    if (!isFeatOpen("backup")) return
     val last = prefs.getLong("last_cloud_ts", 0L)
     if (System.currentTimeMillis() - last >= 3600000L) syncCloud(false)
     val h = Handler(Looper.getMainLooper())
     h.postDelayed(object : Runnable {
         override fun run() {
-            if ((prefs.getString("user_phone", "") ?: "").length == 10) syncCloud(false)
+            if ((prefs.getString("user_phone", "") ?: "").length == 10 && isFeatOpen("backup")) syncCloud(false)
             h.postDelayed(this, 3600000L)
         }
     }, 3600000L)
@@ -50,6 +50,7 @@ fun MainActivity.startAutoBackup() {
 fun MainActivity.syncCloud(manual: Boolean = false) {
     val ph = prefs.getString("user_phone", "") ?: return
     if (ph.length != 10) return
+    if (!isFeatOpen("backup")) { if (manual) toast("🔒 Cloud Backup के लिए 200 pts या VIP Voucher चाहिए!"); return }
     if (manual) toast("☁️ Cloud Backup हो रहा है...")
     Thread {
         var ok = false
@@ -122,14 +123,27 @@ fun MainActivity.httpPut(u: String, b: String) {
 
 fun MainActivity.renderProfile() {
     val sc = ScrollView(this); val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 24, 28, 24) }; sc.addView(box)
+    box.addView(pillBtn("🎟️ Redeem VIP Voucher Code", C_GOLD.let { if (isDark()) C_DARK else C_GREEN }) { showRedeemVoucher() })
+    if (isAdminVip()) box.addView(pillBtn("🔑 Create VIP Voucher (Tick-Mark)", C_DARK) { showCreateVoucher() })
     box.addView(cardBox(C_DARK).apply {
         val r = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val dp = prefs.getString("user_dp", "") ?: ""; if (dp.isNotEmpty()) r.addView(ImageView(context).apply { layoutParams = LinearLayout.LayoutParams(120, 120).apply { rightMargin = 20 }; scaleType = ImageView.ScaleType.CENTER_CROP; b64ToBmp(dp)?.let { setImageBitmap(it) } })
-        r.addView(TextView(context).apply { text = "${prefs.getString("user_name", "")}\n📞 ${prefs.getString("user_phone", "")}\n🏪 ${prefs.getString("user_shop", "")?.ifEmpty { "ZFH Ledger" }}\nApp v$APP_VER\n☁️ Auto Backup (1hr): ${prefs.getString("last_cloud_str", "Pending")}"; textSize = 15f; setTextColor(Color.WHITE) }); addView(r)
+        val badge = if (isVipUser()) "⭐ VIP UNLOCKED" else "🏆 ${getPts()} pts | Daily +10"
+        val bkTxt = if (isFeatOpen("backup")) "☁️ Auto Backup (1hr): ${prefs.getString("last_cloud_str", "Pending")}" else "🔒 Cloud Backup (200 pts)"
+        r.addView(TextView(context).apply { text = "${prefs.getString("user_name", "")}\n📞 ${prefs.getString("user_phone", "")}\n🏪 ${prefs.getString("user_shop", "")?.ifEmpty { "ZFH Ledger" }}\n$badge\nApp v$APP_VER\n$bkTxt"; textSize = 14.5f; setTextColor(Color.WHITE) }); addView(r)
     })
-    box.addView(pillBtn("☁️ Cloud Backup Now", C_GREEN) { syncCloud(true) })
+    if (!isVipUser()) {
+        box.addView(pillBtn("🔓 Feature Unlock Store (${getPts()} pts)", C_GREEN) { showUnlockStore() })
+        box.addView(pillBtn("👥 Share App (+100 pts per friend)", C_DARK) { shareReferral() })
+        if (!prefs.getBoolean("ref_claimed", false)) box.addView(pillBtn("🎁 Enter Friend Referral Code (+100 pts)", Color.DKGRAY) { showRefEnterDialog() })
+    }
+    box.addView(pillBtn(if (isFeatOpen("backup")) "☁️ Cloud Backup Now" else "🔒 Unlock Cloud Backup (200 pts)", if (isFeatOpen("backup")) C_GREEN else Color.DKGRAY) {
+        if (isFeatOpen("backup")) syncCloud(true) else showUnlockStore()
+    })
     box.addView(pillBtn("🌐 ${t("lang")}", C_DARK) { pickLang { buildUI() } })
-    box.addView(pillBtn("🌙 ${t("dm")}: ${if (isDark()) "ON" else "OFF"}", Color.DKGRAY) { prefs.edit().putBoolean("dark_mode", !isDark()).apply(); buildUI() })
+    box.addView(pillBtn(if (isFeatOpen("dm")) "🌙 ${t("dm")}: ${if (isDark()) "ON" else "OFF"}" else "🔒 Dark Mode (100 pts)", Color.DKGRAY) {
+        if (isFeatOpen("dm")) { prefs.edit().putBoolean("dark_mode", !isDark()).apply(); buildUI() } else showUnlockStore()
+    })
     box.addView(pillBtn("🔒 ${t("lock")}: ${if (prefs.getBoolean("lock_on", false)) "ON" else "OFF"}", Color.DKGRAY) { prefs.edit().putBoolean("lock_on", !prefs.getBoolean("lock_on", false)).apply(); renderTab() })
     box.addView(pillBtn("🗑️ ${t("tr")} (${getArr("trash").length()})", Color.DKGRAY) { showTrash() })
     box.addView(pillBtn("💾 ${t("bk")}", C_DARK) { expL.launch("ZFH_Backup.json") })
@@ -143,35 +157,11 @@ fun MainActivity.renderProfile() {
 fun MainActivity.showTrash() {
     val tr = getArr("trash"); if (tr.length() == 0) { toast("Trash empty"); return }
     val names = Array(tr.length()) { i -> val o = tr.getJSONObject(i); "${o.optString("model").ifEmpty { "Item" }} (₹${o.optInt("amount")})" }
-    AlertDialog.Builder(this).setTitle("🗑️ ${t("tr")} (Tap to Restore)").setItems(names) { _, w ->
-        val items = getArr("items"); items.put(tr.getJSONObject(w)); val nt = JSONArray(); for (i in 0 until tr.length()) if (i != w) nt.put(tr.get(i))
-        prefs.edit().putString("items", items.toString()).putString("trash", nt.toString()).apply(); syncCloud(); renderTab(); toast("Restored!")
-    }.setNeutralButton("Empty Trash") { _, _ -> prefs.edit().putString("trash", "[]").apply(); renderTab() }.setNegativeButton("Close", null).show()
-}
-
-fun MainActivity.showZoom(phs: List<String>) { val d = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen); val sc = ScrollView(this).apply { setBackgroundColor(Color.BLACK) }; val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16, 40, 16, 40) }; phs.forEach { b64 -> col.addView(ImageView(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 900).apply { bottomMargin = 20 }; scaleType = ImageView.ScaleType.FIT_CENTER; b64ToBmp(b64)?.let { setImageBitmap(it) }; setOnClickListener { d.dismiss() } }) }; sc.addView(col); d.setContentView(sc); d.show() }
-fun MainActivity.sharePhotos(txt: String, phs: List<String>) { val uris = ArrayList<Uri>(); phs.forEachIndexed { idx, b64 -> try { val cv = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME, "ZFH_${System.currentTimeMillis()}_$idx.jpg"); put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg") }; contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)?.let { u -> contentResolver.openOutputStream(u)?.use { it.write(Base64.decode(b64, Base64.DEFAULT)) }; uris.add(u) } } catch (_: Exception) {} }; val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).apply { type = "image/jpeg"; putExtra(Intent.EXTRA_STREAM, uris[0]); putExtra(Intent.EXTRA_TEXT, txt); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) } else if (uris.size > 1) Intent(Intent.ACTION_SEND_MULTIPLE).apply { type = "image/*"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris); putExtra(Intent.EXTRA_TEXT, txt); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) } else Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, txt) }; startActivity(Intent.createChooser(i, "Share")) }
-fun MainActivity.startVoice(cb: (String) -> Unit) { voiceCb = cb; try { vocL.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM) }) } catch (_: Exception) { toast("Voice not supported") } }
-
-fun MainActivity.resetPinCloud(ph: String, ans: String, newPin: String, done: (Boolean) -> Unit) {
-    Thread {
-        var ok = false
-        try {
-            val c = (URL("$FB_URL/data/$ph.json").openConnection() as HttpURLConnection).apply { connectTimeout = 7000 }
-            val txt = c.inputStream.bufferedReader().readText(); c.disconnect()
-            if (txt != "null" && txt.trim().startsWith("{")) {
-                val o = JSONObject(txt)
-                val saved = o.optString("sec", "").trim().lowercase()
-                if (saved.isNotEmpty() && saved == ans.trim().lowercase()) {
-                    o.put("pin", newPin); httpPut("$FB_URL/data/$ph.json", o.toString())
-                    prefs.edit().putString("user_pin", newPin).putString("user_sec", ans.trim()).apply()
-                    ok = true
-                }
-            }
-        } catch (_: Exception) {}
-        runOnUiThread {
-            if (!ok) toast("❌ Wrong number or security answer!")
-            done(ok)
-        }
-    }.start()
+    AlertDialog.Builder(this).setTitle("🗑️ Trash (Restore)").setItems(names) { _, w ->
+        val items = getArr("items"); items.put(tr.getJSONObject(w)); tr.remove(w)
+        prefs.edit().putString("items", items.toString()).putString("trash", tr.toString()).apply()
+        toast("✅ Item Restored!"); renderTab()
+    }.setNeutralButton("Empty Trash") { _, _ ->
+        prefs.edit().putString("trash", "[]").apply(); toast("Trash cleared"); renderTab()
+    }.setNegativeButton("Close", null).show()
 }
