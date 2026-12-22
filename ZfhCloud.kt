@@ -5,6 +5,7 @@ import android.content.*
 import android.graphics.*
 import android.net.Uri
 import android.os.*
+import android.provider.MediaStore
 import android.view.Gravity
 import android.widget.*
 import org.json.*
@@ -174,4 +175,40 @@ fun MainActivity.startVoice(cb: (String) -> Unit) {
             putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
         })
     } catch (_: Exception) { toast("Voice not available") }
+}
+
+fun MainActivity.showZoom(b64: String) {
+    val bmp = b64ToBmp(b64) ?: return
+    val d = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+    d.setContentView(ImageView(this).apply {
+        setImageBitmap(bmp); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK)
+        setOnClickListener { d.dismiss() }
+    })
+    d.show()
+}
+
+@Suppress("DEPRECATION")
+fun MainActivity.sharePhotos(o: JSONObject) {
+    val txt = "ZFH Ledger\nModel: ${o.optString("model")}\nSize: ${o.optString("size")}\nAmount: ₹${o.optInt("amount")}"
+    val uris = ArrayList<Uri>()
+    try {
+        val phs = o.optJSONArray("photos") ?: JSONArray()
+        for (i in 0 until phs.length()) {
+            val b = b64ToBmp(phs.getString(i)) ?: continue
+            val p = MediaStore.Images.Media.insertImage(contentResolver, b, "zfh_${System.currentTimeMillis()}_$i", null)
+            if (p != null) uris.add(Uri.parse(p))
+        }
+        if (uris.isEmpty() && o.optString("photo", "").isNotEmpty()) {
+            b64ToBmp(o.optString("photo"))?.let { b ->
+                val p = MediaStore.Images.Media.insertImage(contentResolver, b, "zfh_${System.currentTimeMillis()}", null)
+                if (p != null) uris.add(Uri.parse(p))
+            }
+        }
+    } catch (_: Exception) {}
+    val i = if (uris.isNotEmpty()) {
+        Intent(Intent.ACTION_SEND_MULTIPLE).apply { type = "image/*"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris); putExtra(Intent.EXTRA_TEXT, txt) }
+    } else {
+        Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, txt) }
+    }
+    try { startActivity(Intent.createChooser(i, "Share")) } catch (_: Exception) { toast("Share failed") }
 }
