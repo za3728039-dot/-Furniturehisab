@@ -177,32 +177,25 @@ fun MainActivity.startVoice(cb: (String) -> Unit) {
     } catch (_: Exception) { toast("Voice not available") }
 }
 
-fun MainActivity.showZoom(b64: String) {
-    val bmp = b64ToBmp(b64) ?: return
+fun MainActivity.showZoom(phs: List<String>, start: Int = 0) {
+    if (phs.isEmpty()) return
+    var idx = start.coerceIn(0, phs.lastIndex)
     val d = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-    d.setContentView(ImageView(this).apply {
-        setImageBitmap(bmp); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK)
-        setOnClickListener { d.dismiss() }
-    })
-    d.show()
+    val iv = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
+    val showCur = { b64ToBmp(phs[idx])?.let { iv.setImageBitmap(it) } }
+    showCur()
+    iv.setOnClickListener { if (phs.size > 1 && idx < phs.lastIndex) { idx++; showCur() } else d.dismiss() }
+    d.setContentView(iv); d.show()
 }
 
 @Suppress("DEPRECATION")
-fun MainActivity.sharePhotos(o: JSONObject) {
-    val txt = "ZFH Ledger\nModel: ${o.optString("model")}\nSize: ${o.optString("size")}\nAmount: ₹${o.optInt("amount")}"
+fun MainActivity.sharePhotos(txt: String, phs: List<String>) {
     val uris = ArrayList<Uri>()
     try {
-        val phs = o.optJSONArray("photos") ?: JSONArray()
-        for (i in 0 until phs.length()) {
-            val b = b64ToBmp(phs.getString(i)) ?: continue
+        phs.forEachIndexed { i, b64 ->
+            val b = b64ToBmp(b64) ?: return@forEachIndexed
             val p = MediaStore.Images.Media.insertImage(contentResolver, b, "zfh_${System.currentTimeMillis()}_$i", null)
             if (p != null) uris.add(Uri.parse(p))
-        }
-        if (uris.isEmpty() && o.optString("photo", "").isNotEmpty()) {
-            b64ToBmp(o.optString("photo"))?.let { b ->
-                val p = MediaStore.Images.Media.insertImage(contentResolver, b, "zfh_${System.currentTimeMillis()}", null)
-                if (p != null) uris.add(Uri.parse(p))
-            }
         }
     } catch (_: Exception) {}
     val i = if (uris.isNotEmpty()) {
