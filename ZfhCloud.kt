@@ -123,7 +123,7 @@ fun MainActivity.httpPut(u: String, b: String) {
 
 fun MainActivity.renderProfile() {
     val sc = ScrollView(this); val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 24, 28, 24) }; sc.addView(box)
-    box.addView(pillBtn("🎟️ Redeem VIP Voucher Code", C_GOLD.let { if (isDark()) C_DARK else C_GREEN }) { showRedeemVoucher() })
+    box.addView(pillBtn("🎟️ Redeem VIP Voucher Code", if (isDark()) C_DARK else C_GREEN) { showRedeemVoucher() })
     if (isAdminVip()) box.addView(pillBtn("🔑 Create VIP Voucher (Tick-Mark)", C_DARK) { showCreateVoucher() })
     box.addView(cardBox(C_DARK).apply {
         val r = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -164,4 +164,14 @@ fun MainActivity.showTrash() {
     }.setNeutralButton("Empty Trash") { _, _ ->
         prefs.edit().putString("trash", "[]").apply(); toast("Trash cleared"); renderTab()
     }.setNegativeButton("Close", null).show()
+}
+
+fun MainActivity.startVoice(cb: (String) -> Unit) {
+    voiceCb = cb
+    try {
+        vocL.launch(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+        })
+    } catch (_: Exception) { toast("Voice not available") }
 }
