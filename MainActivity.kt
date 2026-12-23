@@ -96,19 +96,32 @@ class MainActivity : ComponentActivity() {
 
     fun checkUpdate(manual: Boolean) {
         Thread {
+            var latest = 0; var dl = ""
             try {
-                val raw = try { readUrl(VER_URL) } catch (_: Exception) { readUrl(VER_RAW) }
-                val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                val latest = lines.getOrNull(0)?.toIntOrNull() ?: 0; val dl = lines.getOrNull(1) ?: ""
-                runOnUiThread {
-                    if (latest > APP_VER && dl.startsWith("http") && !updOpen) {
-                        updOpen = true
-                        AlertDialog.Builder(this).setTitle("🆕 Update Available (v$latest)").setMessage("ZFH Ledger का नया वर्ज़न आ गया है! अभी डाउनलोड करें?")
-                            .setPositiveButton("Update Now") { _, _ -> updOpen = false; downloadInApp(dl, latest) }
-                            .setNegativeButton("Later") { _, _ -> updOpen = false }.setOnDismissListener { updOpen = false }.show()
-                    } else if (manual) toast("App is up to date (v$APP_VER)!")
+                val fb = readUrl("$FB_URL/app_update.json")
+                if (fb.trim().startsWith("{")) {
+                    val o = JSONObject(fb)
+                    latest = o.optInt("version", 0); dl = o.optString("url", "")
                 }
-            } catch (_: Exception) { if (manual) runOnUiThread { toast("No updates found") } }
+            } catch (_: Exception) {}
+            if (latest == 0 || !dl.startsWith("http")) {
+                try {
+                    val raw = try { readUrl(VER_URL) } catch (_: Exception) { readUrl(VER_RAW) }
+                    val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    latest = lines.getOrNull(0)?.toIntOrNull() ?: 0; dl = lines.getOrNull(1) ?: ""
+                } catch (_: Exception) {}
+            }
+            runOnUiThread {
+                if (latest > APP_VER && dl.startsWith("http") && !updOpen) {
+                    updOpen = true
+                    AlertDialog.Builder(this).setTitle("🆕 Update Available (v$latest)").setMessage("ZFH Ledger का नया वर्ज़न आ गया है! अभी डाउनलोड करें?")
+                        .setPositiveButton("Update Now") { _, _ -> updOpen = false; downloadInApp(dl, latest) }
+                        .setNegativeButton("Later") { _, _ -> updOpen = false }.setOnDismissListener { updOpen = false }.show()
+                } else if (manual) {
+                    if (latest > 0) toast("App is up to date (v$APP_VER)!")
+                    else toast("❌ Update server से कनेक्ट नहीं हुआ")
+                }
+            }
         }.start()
     }
 
