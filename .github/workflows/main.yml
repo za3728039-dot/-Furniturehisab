@@ -76,4 +76,3 @@ jobs:
           tag_name: v1.0-latest
           name: ZFH Ledger Latest APK
           files: ZFH-Ledger.apk
-concurrency:
