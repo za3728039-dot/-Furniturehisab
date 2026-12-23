@@ -12,7 +12,8 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.*
 
-val ZFH_VIP_NUMBERS = setOf("7741871014")
+val ZFH_VIP_NUMBERS = setOf("7741871014", "7038335505")
+
 val ZFH_FEATS = listOf(
     Triple("calc", "🧮 Calculator", 100),
     Triple("search", "🔍 Search", 100),
