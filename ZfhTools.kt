@@ -17,7 +17,15 @@ import java.util.*
 fun MainActivity.renderHisab() {
     val sc = ScrollView(this); val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 20, 24, 20) }; sc.addView(box)
     val sub = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-    listOf("📊 ${t("bill")}", "🪵 ${t("exp")}", "👷 ${t("kar")}", "📈 ${t("mon")}").forEachIndexed { i, lbl -> sub.addView(pillBtn(lbl, if (hisabSub == i) C_DARK else Color.GRAY) { hisabSub = i; renderTab() }.apply { textSize = 11f; layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 6 } }) }
+    listOf("📊 ${t("bill")}", "🪵 ${t("exp")}", "👷 ${t("kar")}", "📈 ${t("mon")}").forEachIndexed { i, lbl ->
+        val active = hisabSub == i
+        sub.addView(pillBtn(lbl, if (active) C_DARK else (if (isDark()) Color.parseColor("#18221D") else Color.GRAY)) { hisabSub = i; renderTab() }.apply {
+            textSize = 11f
+            setTextColor(if (active) C_GOLD else Color.WHITE)
+            background = GradientDrawable().apply { setColor(if (active) C_DARK else (if (isDark()) Color.parseColor("#18221D") else Color.GRAY)); cornerRadius = 32f; if (active) setStroke(2, C_GOLD) }
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 6; bottomMargin = 14 }
+        })
+    }
     box.addView(sub); when (hisabSub) { 0 -> renderBill(box); 1 -> renderExp(box); 2 -> renderKar(box); 3 -> renderMon(box) }; contentFrame.addView(sc)
 }
 
@@ -36,7 +44,7 @@ fun MainActivity.renderBill(box: LinearLayout) {
     val baki = bill - mila
     box.addView(cardBox(C_DARK).apply {
         addView(TextView(context).apply { text = "Party: $selectedParty | ${t("items")}: ${mItems.size}\n${t("bill")}: ₹$bill | ${t("mila")}: ₹$mila\n🪵 ${t("exp")}: ₹$expS | 💰 Profit: ₹${bill - expS}"; textSize = 14f; setTextColor(Color.WHITE) })
-        addView(TextView(context).apply { text = "${t("baki")}: ₹$baki"; textSize = 21f; setTypeface(null, Typeface.BOLD); setTextColor(C_GOLD); setPadding(0, 10, 0, 0) })
+        addView(TextView(context).apply { text = "${t("baki")}: ₹$baki"; textSize = 22f; setTypeface(null, Typeface.BOLD); setTextColor(C_GOLD); setPadding(0, 10, 0, 0) })
     })
     box.addView(pillBtn(t("add_pay"), C_GREEN) { showPay(-1, null) })
     box.addView(pillBtn("📄 ${t("pdf")}", C_DARK) { sharePdf(selectedParty, mItems, pList, bill, mila, baki) })
@@ -49,9 +57,11 @@ fun MainActivity.renderBill(box: LinearLayout) {
     }
     box.addView(pillBtn("🔄 ${t("reset")}", C_RED) { AlertDialog.Builder(this).setTitle("Reset?").setPositiveButton("Yes") { _, _ -> prefs.edit().putString("items", "[]").putString("payments", "[]").apply(); syncCloud(); renderTab() }.setNegativeButton("No", null).show() })
     for ((idx, p) in pList.reversed()) {
+        val note = p.optString("note").ifEmpty { "Cash" }
+        val icon = if (note.contains("Online", true) || note.contains("UPI", true)) "📱" else "💵"
         box.addView(cardBox(cardCol()).apply {
             val r = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            r.addView(TextView(context).apply { text = "💵 ₹${p.optInt("amount")} (${p.optString("party").ifEmpty { "General" }})\n${p.optString("note")} • ${p.optString("date")}"; textSize = 13f; setTextColor(txtCol()); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            r.addView(TextView(context).apply { text = "$icon ₹${p.optInt("amount")} (${p.optString("party").ifEmpty { "General" }})\n$note • ${p.optString("date")}"; textSize = 13.5f; setTextColor(txtCol()); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
             r.addView(TextView(context).apply { text = "✏️"; textSize = 18f; setPadding(12, 6, 12, 6); setOnClickListener { showPay(idx, p) } })
             r.addView(TextView(context).apply { text = "🗑️"; textSize = 18f; setPadding(10, 6, 6, 6); setOnClickListener { confirmDel { val np = JSONArray(); for (j in 0 until pays.length()) if (j != idx) np.put(pays.get(j)); prefs.edit().putString("payments", np.toString()).apply(); syncCloud(); renderTab() } } })
             addView(r)
@@ -62,25 +72,36 @@ fun MainActivity.renderBill(box: LinearLayout) {
 fun MainActivity.sharePdf(party: String, items: List<Pair<Int, JSONObject>>, pays: List<Pair<Int, JSONObject>>, bill: Int, mila: Int, baki: Int) {
     try {
         val pdf = PdfDocument(); var pn = 1; var page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, pn).create()); var c = page.canvas
+        val pGold = Paint().apply { color = Color.parseColor("#D4AF37"); style = Paint.Style.STROKE; strokeWidth = 2.5f }
+        val pGoldThin = Paint().apply { color = Color.parseColor("#D4AF37"); style = Paint.Style.STROKE; strokeWidth = 1f }
+        val pWm = Paint().apply { color = Color.argb(18, 11, 70, 40); textSize = 64f; isFakeBoldText = true; textAlign = Paint.Align.CENTER }
+        fun decor(cv: Canvas) {
+            cv.drawRect(14f, 14f, 581f, 828f, pGold)
+            cv.drawRect(20f, 20f, 575f, 822f, pGoldThin)
+            cv.drawText("ZFH LEDGER", 297f, 440f, pWm)
+        }
+        decor(c)
         val pT = Paint().apply { color = C_DARK; textSize = 20f; isFakeBoldText = true }; val pB = Paint().apply { color = Color.BLACK; textSize = 12f; isFakeBoldText = true }; val pS = Paint().apply { color = Color.DKGRAY; textSize = 11f }; val pL = Paint().apply { color = Color.LTGRAY; strokeWidth = 1f }
-        val pSt = Paint().apply { color = if (baki <= 0) C_GREEN else C_RED; textSize = 14f; isFakeBoldText = true }
+        val pSt = Paint().apply { color = if (baki <= 0) C_GREEN else C_RED; textSize = 13f; isFakeBoldText = true }
+        val pStBox = Paint().apply { color = if (baki <= 0) C_GREEN else C_RED; style = Paint.Style.STROKE; strokeWidth = 2f }
         val shop = prefs.getString("user_shop", "")?.ifEmpty { "ZFH Ledger" } ?: "ZFH Ledger"
-        c.drawText("$shop — Hisab ($party)".take(44), 30f, 40f, pT)
-        c.drawText(if (baki <= 0) "PAID ✅" else "BAKI: ₹$baki", 460f, 40f, pSt)
-        c.drawText("Items: ${items.size} | Bill: ₹$bill | Mila: ₹$mila | Baki: ₹$baki", 30f, 65f, pB); c.drawLine(30f, 78f, 565f, 78f, pL)
-        var y = 95f
+        c.drawText("$shop — Hisab ($party)".take(40), 34f, 48f, pT)
+        c.drawRect(446f, 28f, 560f, 56f, pStBox)
+        c.drawText(if (baki <= 0) "PAID ✓" else "BAKI: ₹$baki", 456f, 47f, pSt)
+        c.drawText("Items: ${items.size} | Bill: ₹$bill | Mila: ₹$mila | Baki: ₹$baki", 34f, 74f, pB); c.drawLine(34f, 84f, 560f, 84f, pGoldThin)
+        var y = 100f
         for ((idx, o) in items) {
-            if (y > 750f) { pdf.finishPage(page); page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pn).create()); c = page.canvas; y = 40f }
-            val phs = getPhotos(o); if (phs.isNotEmpty()) b64ToBmp(phs[0])?.let { c.drawBitmap(Bitmap.createScaledBitmap(it, 60, 60, true), 30f, y, null) }
-            val x = if (phs.isNotEmpty()) 102f else 30f; val amt = o.optInt("amount", 0); val pTag = if (phs.size > 1) " (+${phs.size - 1} pics)" else ""
+            if (y > 740f) { pdf.finishPage(page); page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pn).create()); c = page.canvas; decor(c); y = 44f }
+            val phs = getPhotos(o); if (phs.isNotEmpty()) b64ToBmp(phs[0])?.let { c.drawBitmap(Bitmap.createScaledBitmap(it, 60, 60, true), 34f, y, null) }
+            val x = if (phs.isNotEmpty()) 106f else 34f; val amt = o.optInt("amount", 0); val pTag = if (phs.size > 1) " (+${phs.size - 1} pics)" else ""
             c.drawText("#${idx + 1} ${o.optString("model").ifEmpty { "Item" }} [${o.optString("status").ifEmpty { "Working" }}]$pTag".take(54), x, y + 16f, pB)
             c.drawText("Party: ${o.optString("party").ifEmpty { "General" }} | Size: ${o.optString("size").ifEmpty { "-" }} | Sr: ${o.optString("serial").ifEmpty { "-" }}".take(58), x, y + 32f, pS)
-            c.drawText("Amount: ${if (amt > 0) "₹$amt" else "Pending"} • ${o.optString("date")}", x, y + 48f, pB); c.drawLine(30f, y + 68f, 565f, y + 68f, pL); y += 78f
+            c.drawText("Amount: ${if (amt > 0) "₹$amt" else "Pending"} • ${o.optString("date")}", x, y + 48f, pB); c.drawLine(34f, y + 68f, 560f, y + 68f, pL); y += 78f
         }
         if (pays.isNotEmpty()) {
-            if (y > 740f) { pdf.finishPage(page); page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pn).create()); c = page.canvas; y = 40f }
-            c.drawText("Payments:", 30f, y + 14f, pB); y += 28f
-            for ((_, p) in pays) { if (y > 780f) { pdf.finishPage(page); page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pn).create()); c = page.canvas; y = 40f }; c.drawText("• ₹${p.optInt("amount")} (${p.optString("note")}) - ${p.optString("date")}".take(65), 36f, y, pS); y += 16f }
+            if (y > 730f) { pdf.finishPage(page); page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pn).create()); c = page.canvas; decor(c); y = 44f }
+            c.drawText("Payments:", 34f, y + 14f, pB); y += 28f
+            for ((_, p) in pays) { if (y > 780f) { pdf.finishPage(page); page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pn).create()); c = page.canvas; decor(c); y = 44f }; c.drawText("• ₹${p.optInt("amount")} (${p.optString("note")}) - ${p.optString("date")}".take(65), 40f, y, pS); y += 16f }
         }
         pdf.finishPage(page)
         val col = if (Build.VERSION.SDK_INT >= 29) MediaStore.Downloads.EXTERNAL_CONTENT_URI else MediaStore.Files.getContentUri("external")
@@ -97,8 +118,18 @@ fun MainActivity.renderExp(box: LinearLayout) {
     val exps = getArr("expenses"); var tot = 0; for (i in 0 until exps.length()) tot += exps.getJSONObject(i).optInt("amount", 0)
     box.addView(cardBox(C_DARK).apply { addView(TextView(context).apply { text = "🪵 ${t("exp")}: ₹$tot"; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(C_GOLD) }) })
     box.addView(pillBtn("+ ${t("exp")}", C_GREEN) {
-        val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 10) }; val eN = inBox("Item", ""); val eA = inBox("Amount (₹)", "", InputType.TYPE_CLASS_NUMBER); l.addView(eN); l.addView(eA)
-        AlertDialog.Builder(this).setTitle(t("exp")).setView(l).setPositiveButton(t("save")) { _, _ -> val a = eA.text.toString().toIntOrNull() ?: return@setPositiveButton; val ts = System.currentTimeMillis(); exps.put(JSONObject().apply { put("note", eN.text.toString().trim()); put("amount", a); put("ts", ts); put("date", SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(ts))) }); prefs.edit().putString("expenses", exps.toString()).apply(); syncCloud(); renderTab() }.setNegativeButton("Cancel", null).show()
+        val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 16); setBackgroundColor(cardCol()) }
+        val eN = inBox("Item", ""); val eA = inBox("Amount (₹)", "", InputType.TYPE_CLASS_NUMBER)
+        l.addView(eN); l.addView(eA)
+        val dlg = AlertDialog.Builder(this).setTitle("🪵 ${t("exp")}").setView(l).setNegativeButton("Cancel", null).create()
+        l.addView(swipeSaveBtn("Swipe to Save Expense") { reset ->
+            val a = eA.text.toString().toIntOrNull()
+            if (a == null || a <= 0) { toast("Amount डालें!"); reset(); return@swipeSaveBtn }
+            val ts = System.currentTimeMillis()
+            exps.put(JSONObject().apply { put("note", eN.text.toString().trim()); put("amount", a); put("ts", ts); put("date", SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(ts))) })
+            prefs.edit().putString("expenses", exps.toString()).apply(); syncCloud(); dlg.dismiss(); renderTab()
+        })
+        dlg.show()
     })
     for (i in (exps.length() - 1) downTo 0) {
         val e = exps.getJSONObject(i)
@@ -111,12 +142,38 @@ fun MainActivity.renderExp(box: LinearLayout) {
 }
 
 fun MainActivity.showPay(idx: Int, old: JSONObject?) {
-    val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 10) }
-    val eP = inBox("Party", old?.optString("party") ?: if (selectedParty == "ALL") "General" else selectedParty); val eA = inBox("Amount (₹)", if (old != null) old.optInt("amount").toString() else "", InputType.TYPE_CLASS_NUMBER); val eN = inBox("Note", old?.optString("note") ?: "Cash")
-    l.addView(eP); l.addView(eA); l.addView(eN)
-    AlertDialog.Builder(this).setTitle(t("add_pay")).setView(l).setPositiveButton(t("save")) { _, _ ->
-        val a = eA.text.toString().toIntOrNull() ?: return@setPositiveButton; val arr = getArr("payments"); val ts = old?.optLong("ts") ?: System.currentTimeMillis()
-        val o = JSONObject().apply { put("party", eP.text.toString().trim().ifEmpty { "General" }); put("amount", a); put("note", eN.text.toString().trim()); put("date", old?.optString("date") ?: SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(ts))); put("ts", ts) }
-        if (idx >= 0) arr.put(idx, o) else arr.put(o); prefs.edit().putString("payments", arr.toString()).apply(); syncCloud(); renderTab()
-    }.setNegativeButton("Cancel", null).show()
+    val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 16); setBackgroundColor(cardCol()) }
+    val eP = inBox("Party", old?.optString("party") ?: if (selectedParty == "ALL") "General" else selectedParty)
+    val eA = inBox("Amount (₹)", if (old != null) old.optInt("amount").toString() else "", InputType.TYPE_CLASS_NUMBER)
+    var mode = if ((old?.optString("note") ?: "").contains("Online", true)) "Online Payment (UPI)" else "Cash"
+    val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 } }
+    val btnCash = Button(this).apply { text = "💵 Cash"; isAllCaps = false; textSize = 13.5f; layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 8 } }
+    val btnOnl = Button(this).apply { text = "📱 Online (UPI)"; isAllCaps = false; textSize = 13.5f; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+    fun styleModes() {
+        val cAct = mode == "Cash"
+        btnCash.setTextColor(if (cAct) C_GOLD else txtCol())
+        btnCash.background = GradientDrawable().apply { setColor(if (cAct) C_DARK else bgCol()); cornerRadius = 32f; setStroke(if (cAct) 3 else 1, if (cAct) C_GOLD else Color.GRAY) }
+        btnOnl.setTextColor(if (!cAct) C_GOLD else txtCol())
+        btnOnl.background = GradientDrawable().apply { setColor(if (!cAct) C_DARK else bgCol()); cornerRadius = 32f; setStroke(if (!cAct) 3 else 1, if (!cAct) C_GOLD else Color.GRAY) }
+    }
+    styleModes()
+    btnCash.setOnClickListener { mode = "Cash"; styleModes() }
+    btnOnl.setOnClickListener { mode = "Online Payment (UPI)"; styleModes() }
+    modeRow.addView(btnCash); modeRow.addView(btnOnl)
+    l.addView(eP); l.addView(eA)
+    l.addView(TextView(this).apply { text = "Payment Mode चुनें:"; textSize = 12.5f; setTextColor(subCol()); setPadding(6, 4, 0, 8) })
+    l.addView(modeRow)
+    val dlg = AlertDialog.Builder(this).setTitle("💰 ${t("add_pay")}").setView(l).setNegativeButton("Cancel", null).create()
+    l.addView(swipeSaveBtn("Swipe to Save Payment") { reset ->
+        val a = eA.text.toString().toIntOrNull()
+        if (a == null || a <= 0) { toast("Amount डालें!"); reset(); return@swipeSaveBtn }
+        val arr = getArr("payments"); val ts = old?.optLong("ts") ?: System.currentTimeMillis()
+        val o = JSONObject().apply {
+            put("party", eP.text.toString().trim().ifEmpty { "General" }); put("amount", a); put("note", mode)
+            put("date", old?.optString("date") ?: SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(ts))); put("ts", ts)
+        }
+        if (idx >= 0) arr.put(idx, o) else arr.put(o)
+        prefs.edit().putString("payments", arr.toString()).apply(); syncCloud(); dlg.dismiss(); renderTab()
+    })
+    dlg.show()
 }
