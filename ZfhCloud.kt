@@ -115,6 +115,26 @@ fun MainActivity.recoverCloud(ph: String, pin: String, done: (Boolean) -> Unit) 
     }.start()
 }
 
+fun MainActivity.resetPinCloud(ph: String, sec: String, newPin: String, done: (Boolean) -> Unit) {
+    Thread {
+        var ok = false
+        try {
+            val txt = httpGet("$FB_URL/data/$ph.json")
+            if (txt != "null" && txt.trim().startsWith("{")) {
+                val o = JSONObject(txt)
+                val savedSec = o.optString("sec", "").trim()
+                if (savedSec.isNotEmpty() && savedSec.equals(sec.trim(), ignoreCase = true)) {
+                    o.put("pin", newPin)
+                    httpPut("$FB_URL/data/$ph.json", o.toString())
+                    try { httpPut("$FB_URL/users/$ph/pin.json", "\"$newPin\"") } catch (_: Exception) {}
+                    ok = true
+                }
+            }
+        } catch (_: Exception) {}
+        runOnUiThread { done(ok) }
+    }.start()
+}
+
 fun MainActivity.httpPut(u: String, b: String) {
     val c = (URL(u).openConnection() as HttpURLConnection).apply {
         requestMethod = "PUT"; setRequestProperty("Content-Type", "application/json"); doOutput = true; connectTimeout = 15000; readTimeout = 15000
