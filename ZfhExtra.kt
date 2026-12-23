@@ -4,38 +4,53 @@ import android.app.*
 import android.content.*
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
-import android.graphics.pdf.PdfDocument
-import android.os.Build
-import android.provider.MediaStore
 import android.text.InputType
-import android.view.Gravity
+import android.view.*
 import android.widget.*
 import org.json.*
 import java.text.SimpleDateFormat
 import java.util.*
 
 fun MainActivity.renderCalc() {
-    val wrap = FrameLayout(this)
-    val iconId = resources.getIdentifier("zfh_icon", "mipmap", packageName)
-    if (iconId != 0) wrap.addView(ImageView(this).apply { setImageResource(iconId); scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 0.16f; setPadding(60, 120, 60, 120); layoutParams = FrameLayout.LayoutParams(-1, -1) })
-    else wrap.addView(TextView(this).apply { text = "ZFH"; textSize = 110f; setTypeface(null, Typeface.BOLD); setTextColor(C_DARK); alpha = 0.12f; gravity = Gravity.CENTER; layoutParams = FrameLayout.LayoutParams(-1, -1) })
+    val dark = isDark()
+    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 18, 24, 20) }
 
-    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 18, 22, 18) }
-    val disp = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 24, 28, 24); background = GradientDrawable().apply { setColor(Color.argb(230, 11, 70, 40)); cornerRadius = 32f }; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 16 } }
+    val disp = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(32, 24, 32, 28)
+        background = GradientDrawable().apply {
+            setColor(if (dark) Color.parseColor("#111915") else C_DARK)
+            cornerRadius = 42f; setStroke(3, C_GOLD)
+        }
+        elevation = 8f
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 20 }
+    }
     val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-    val hBtn = TextView(this).apply { text = "🕒 History"; textSize = 12f; setTextColor(Color.parseColor("#B9E4C9")); setPadding(16, 4, 16, 8) }
-    val cBtn = TextView(this).apply { text = "📋 Copy"; textSize = 12f; setTextColor(C_GOLD); setTypeface(null, Typeface.BOLD); setPadding(16, 4, 4, 8) }
+    val chipBg = { stroke: Int -> GradientDrawable().apply { setColor(Color.parseColor("#1A2620")); cornerRadius = 32f; setStroke(2, stroke) } }
+    val hBtn = TextView(this).apply {
+        text = "🕒 History"; textSize = 11.5f; setTextColor(Color.parseColor("#D8F3DC"))
+        setPadding(22, 10, 22, 10); background = chipBg(Color.parseColor("#355244"))
+        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { rightMargin = 12 }
+    }
+    val cBtn = TextView(this).apply {
+        text = "📋 Copy"; textSize = 11.5f; setTextColor(C_GOLD); setTypeface(null, Typeface.BOLD)
+        setPadding(22, 10, 22, 10); background = chipBg(C_GOLD)
+    }
     tools.addView(hBtn); tools.addView(cBtn); disp.addView(tools)
-    val exprTv = TextView(this).apply { textSize = 24f; setTextColor(Color.parseColor("#D8F3DC")); gravity = Gravity.END }
-    val liveTv = TextView(this).apply { textSize = 36f; setTypeface(null, Typeface.BOLD); setTextColor(C_GOLD); gravity = Gravity.END; setPadding(0, 8, 0, 0) }
+    val exprTv = TextView(this).apply { textSize = 22f; setTextColor(Color.parseColor("#A3B8AC")); gravity = Gravity.END; setPadding(0, 26, 0, 4) }
+    val liveTv = TextView(this).apply { textSize = 40f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.END; setPadding(0, 2, 0, 0) }
     disp.addView(exprTv); disp.addView(liveTv); box.addView(disp)
 
     val ops = setOf('+', '-', '×', '÷', '%')
     fun upd() {
-        exprTv.text = if (calcExpr.isEmpty()) "0" else calcExpr
         val trm = calcExpr.trimEnd { it in ops || it == '.' }
         val res = if (trm.isNotEmpty() && trm.any { it in ops }) evalCalc(trm) else ""
-        liveTv.text = if (res.isNotEmpty() && res != "Error") "= $res" else ""
+        if (res.isNotEmpty() && res != "Error") {
+            exprTv.text = calcExpr
+            liveTv.text = "₹$res"
+        } else {
+            exprTv.text = if (calcExpr.any { it in ops }) calcExpr else ""
+            liveTv.text = if (calcExpr.isEmpty()) "0" else calcExpr
+        }
     }
     upd()
     hBtn.setOnClickListener {
@@ -46,20 +61,42 @@ fun MainActivity.renderCalc() {
             .setNeutralButton("Clear") { _, _ -> prefs.edit().putString("calc_hist", "[]").apply() }.setNegativeButton("Close", null).show()
     }
     cBtn.setOnClickListener {
-        val out = liveTv.text.toString().removePrefix("= ").ifEmpty { calcExpr.ifEmpty { "0" } }
+        val out = liveTv.text.toString().removePrefix("₹").ifEmpty { calcExpr.ifEmpty { "0" } }
         (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Calc", out)); toast("Copied: $out")
     }
 
-    val numBg = if (isDark()) Color.argb(200, 30, 30, 30) else Color.argb(205, 255, 255, 255)
+    val numBgCol = if (dark) Color.parseColor("#131C18") else Color.WHITE
+    val numStroke = if (dark) Color.parseColor("#6B5A28") else Color.parseColor("#C7D4CD")
     for (r in listOf(listOf("C", "⌫", "%", "÷"), listOf("7", "8", "9", "×"), listOf("4", "5", "6", "-"), listOf("1", "2", "3", "+"), listOf("00", "0", ".", "="))) {
         val rl = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
         for (k in r) {
-            val isOp = k in listOf("÷", "×", "-", "+", "%")
-            val col = when (k) { "=" -> Color.argb(225, 13, 104, 50); "C", "⌫" -> Color.argb(225, 198, 40, 40); else -> if (isOp) Color.argb(225, 11, 70, 40) else numBg }
+            val isOp = k in listOf("÷", "×", "-", "+")
+            val isClr = k == "C" || k == "⌫"
+            val bg = when {
+                k == "=" -> C_GREEN
+                isClr -> if (dark) Color.parseColor("#351417") else Color.parseColor("#FBEAEA")
+                isOp -> C_DARK
+                else -> numBgCol
+            }
+            val fg = when {
+                k == "=" -> Color.WHITE
+                isClr -> if (dark) Color.parseColor("#FF7A7A") else C_RED
+                isOp || k == "%" -> C_GOLD
+                else -> txtCol()
+            }
+            val stCol = when {
+                k == "=" -> C_GOLD
+                isClr -> Color.parseColor("#7A2B31")
+                isOp || k == "%" -> Color.parseColor("#9C8232")
+                else -> numStroke
+            }
             rl.addView(Button(this).apply {
-                text = k; textSize = 22f; setTextColor(if (isOp || k in listOf("C", "⌫", "=")) Color.WHITE else txtCol()); isAllCaps = false; setTypeface(null, Typeface.BOLD)
-                background = GradientDrawable().apply { setColor(col); cornerRadius = 36f }; layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(7, 7, 7, 7) }
+                text = k; textSize = if (k == "00") 19f else 23f; setTextColor(fg); isAllCaps = false; setTypeface(null, Typeface.BOLD)
+                background = GradientDrawable().apply { setColor(bg); cornerRadius = 32f; setStroke(if (k == "=") 3 else 2, stCol) }
+                layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(8, 8, 8, 8) }
+                elevation = 4f
                 setOnClickListener {
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     if (k == "C") calcExpr = ""
                     else if (k == "⌫") { if (calcExpr.isNotEmpty()) calcExpr = calcExpr.dropLast(1) }
                     else if (k == "=") {
@@ -88,7 +125,7 @@ fun MainActivity.renderCalc() {
         }
         box.addView(rl)
     }
-    wrap.addView(box); contentFrame.addView(wrap)
+    contentFrame.addView(box)
 }
 
 fun MainActivity.evalCalc(expr: String): String { return try {
@@ -115,13 +152,16 @@ fun MainActivity.evalCalc(expr: String): String { return try {
 fun MainActivity.renderKar(box: LinearLayout) {
     val kars = getArr("karigars")
     fun karDlg(idx: Int, old: JSONObject?) {
-        val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 10) }
-        val eN = inBox("Name", old?.optString("name") ?: ""); val eR = inBox("Rate (₹/day)", old?.optInt("rate")?.toString() ?: "600", InputType.TYPE_CLASS_NUMBER); l.addView(eN); l.addView(eR)
-        AlertDialog.Builder(this).setTitle(t("kar")).setView(l).setPositiveButton(t("save")) { _, _ ->
-            val n = eN.text.toString().trim(); if (n.isEmpty()) return@setPositiveButton
+        val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 16); setBackgroundColor(cardCol()) }
+        val eN = inBox("Name", old?.optString("name") ?: ""); val eR = inBox("Rate (₹/day)", old?.optInt("rate")?.toString() ?: "600", InputType.TYPE_CLASS_NUMBER)
+        l.addView(eN); l.addView(eR)
+        val dlg = AlertDialog.Builder(this).setTitle("👷 ${t("kar")}").setView(l).setNegativeButton("Cancel", null).create()
+        l.addView(swipeSaveBtn("Swipe to Save Karigar") { reset ->
+            val n = eN.text.toString().trim(); if (n.isEmpty()) { toast("Name डालें!"); reset(); return@swipeSaveBtn }
             val o = (old ?: JSONObject().apply { put("days", 0.0); put("adv", 0) }).apply { put("name", n); put("rate", eR.text.toString().toIntOrNull() ?: 0) }
-            if (idx >= 0) kars.put(idx, o) else kars.put(o); prefs.edit().putString("karigars", kars.toString()).apply(); syncCloud(); renderTab()
-        }.setNegativeButton("Cancel", null).show()
+            if (idx >= 0) kars.put(idx, o) else kars.put(o); prefs.edit().putString("karigars", kars.toString()).apply(); syncCloud(); dlg.dismiss(); renderTab()
+        })
+        dlg.show()
     }
     box.addView(pillBtn("+ ${t("kar")}", C_GREEN) { karDlg(-1, null) })
     for (i in 0 until kars.length()) {
