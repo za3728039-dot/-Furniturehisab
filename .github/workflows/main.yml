@@ -49,9 +49,9 @@ jobs:
             python3 -c "import sys,os; from PIL import Image,ImageOps; im=ImageOps.exif_transpose(Image.open(sys.argv[1])).convert('RGB'); [os.makedirs(os.path.join(sys.argv[2],f),exist_ok=True) or [im.resize((s,s),Image.LANCZOS).save(os.path.join(sys.argv[2],f,n),'PNG') for n in ('zfh_icon.png','ic_launcher.png','ic_launcher_round.png')] for f,s in {'mipmap-mdpi':48,'mipmap-hdpi':72,'mipmap-xhdpi':96,'mipmap-xxhdpi':144,'mipmap-xxxhdpi':192}.items()]" "$ICON_SRC" "$RES_DIR"
           done
           for MANIFEST in $(find extracted -name "AndroidManifest.xml"); do
-            python3 -c "import sys,re; p=sys.argv[1]; s=open(p,'r',encoding='utf-8').read(); s=re.sub(r'android:icon=\"[^\"]+\"','android:icon=\"@mipmap/zfh_icon\"',s); s=re.sub(r'android:roundIcon=\"[^\"]+\"','android:roundIcon=\"@mipmap/zfh_icon\"',s); s=(re.sub(r'<application\b','<application android:icon=\"@mipmap/zfh_icon\" android:roundIcon=\"@mipmap/zfh_icon\"',s,count=1) if 'android:icon=' not in s else (re.sub(r'<application\b','<application android:roundIcon=\"@mipmap/zfh_icon\"',s,count=1) if 'android:roundIcon=' not in s else s)); s=s.replace('Furniture Hisab','ZFH Ledger'); open(p,'w',encoding='utf-8').write(s)" "$MANIFEST"
+            python3 -c "import sys,re; p=sys.argv[1]; s=open(p,'r',encoding='utf-8').read(); s=re.sub(r'android:icon=\"[^\"]+\"','android:icon=\"@mipmap/zfh_icon\"',s); s=re.sub(r'android:roundIcon=\"[^\"]+\"','android:roundIcon=\"@mipmap/zfh_icon\"',s); s=(re.sub(r'<application\b','<application android:icon=\"@mipmap/zfh_icon\" android:roundIcon=\"@mipmap/zfh_icon\"',s,count=1) if 'android:icon=' not in s else (re.sub(r'<application\b','<application android:roundIcon=\"@mipmap/zfh_icon\"',s,count=1) if 'android:roundIcon=' not in s else s)); s=(s if 'android.permission.INTERNET' in s else re.sub(r'<application\b','<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <application',s,count=1)); s=s.replace('Furniture Hisab','ZFH Ledger'); open(p,'w',encoding='utf-8').write(s)" "$MANIFEST"
             echo "AFTER $MANIFEST:"
-            grep -E "android:(icon|roundIcon|label)" "$MANIFEST" || true
+            grep -E "INTERNET|android:(icon|roundIcon|label)" "$MANIFEST" || true
           done
 
       - name: Build Debug APK
@@ -76,3 +76,4 @@ jobs:
           tag_name: v1.0-latest
           name: ZFH Ledger Latest APK
           files: ZFH-Ledger.apk
+concurrency:
