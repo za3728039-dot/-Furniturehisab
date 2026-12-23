@@ -15,6 +15,52 @@ import org.json.*
 import java.text.SimpleDateFormat
 import java.util.*
 
+fun MainActivity.swipeSaveBtn(label: String, onSave: (reset: () -> Unit) -> Unit): View {
+    val fl = FrameLayout(this).apply {
+        layoutParams = LinearLayout.LayoutParams(-1, 148).apply { topMargin = 10; bottomMargin = 18 }
+    }
+    val trackBg = GradientDrawable().apply {
+        setColor(Color.parseColor("#0B3D24")); cornerRadius = 74f; setStroke(4, C_GOLD)
+    }
+    fl.background = trackBg
+    val tv = TextView(this).apply {
+        text = "$label  »"; textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(C_GOLD); gravity = Gravity.CENTER
+        layoutParams = FrameLayout.LayoutParams(-1, -1)
+    }
+    val thumb = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL; setColor(C_GOLD); setStroke(4, Color.WHITE); setSize(112, 112)
+    }
+    var done = false
+    val sb = SeekBar(this).apply {
+        max = 100; progress = 0; splitTrack = false
+        layoutParams = FrameLayout.LayoutParams(-1, -1)
+        progressDrawable = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+        this.thumb = thumb
+        setPadding(64, 0, 64, 0)
+        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                if (done) return
+                tv.text = if (p > 25) "Keep Swiping..." else "$label  »"
+                trackBg.setColor(if (p > 60) C_GREEN else Color.parseColor("#0B3D24"))
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) { s?.parent?.requestDisallowInterceptTouchEvent(true) }
+            override fun onStopTrackingTouch(s: SeekBar?) {
+                if (done || s == null) return
+                if (s.progress >= 82) {
+                    done = true; s.progress = 100; s.isEnabled = false
+                    tv.text = "Saved ✓"; tv.setTextColor(Color.WHITE); trackBg.setColor(C_GREEN)
+                    s.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    val reset = { done = false; s.progress = 0; s.isEnabled = true; tv.text = "$label  »"; tv.setTextColor(C_GOLD); trackBg.setColor(Color.parseColor("#0B3D24")) }; s.postDelayed({ onSave(reset) }, 180)
+                } else {
+                    s.progress = 0; tv.text = "$label  »"; trackBg.setColor(Color.parseColor("#0B3D24"))
+                }
+            }
+        })
+    }
+    fl.addView(tv); fl.addView(sb)
+    return fl
+}
+
 fun MainActivity.showReg() {
     val sc = ScrollView(this).apply { setBackgroundColor(bgCol()) }; val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 64, 48, 48) }
     sc.addView(box); box.setOnApplyWindowInsetsListener { v, i -> applyInsets(v, i) }
@@ -193,9 +239,9 @@ fun MainActivity.renderAddEdit() {
         if (editIdx >= 0) arr.put(editIdx, o) else arr.put(o); prefs.edit().putString("items", arr.toString()).apply(); syncCloud()
         isAdding = false; editIdx = -1; tempPhotos.clear(); currentTab = 0; buildUI()
     }
-    box.addView(pillBtn(t("save"), C_GREEN) {
+    box.addView(swipeSaveBtn("Swipe to Save") { reset ->
         val a = eA.text.toString().toIntOrNull() ?: 0
-        if (a == 0) AlertDialog.Builder(this).setTitle("Amount खाली है").setMessage("बिना Amount के सेव करें?").setPositiveButton("Yes") { _, _ -> saveNow(0) }.setNegativeButton("No", null).show()
+        if (a == 0) AlertDialog.Builder(this).setTitle("Amount खाली है").setMessage("बिना Amount के सेव करें?").setPositiveButton("Yes") { _, _ -> saveNow(0) }.setNegativeButton("No") { _, _ -> reset() }.setOnCancelListener { reset() }.show()
         else saveNow(a)
     })
     contentFrame.addView(sc)
