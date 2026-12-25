@@ -21,7 +21,7 @@ import java.net.URL
 import java.util.*
 
 class MainActivity : ComponentActivity() {
-    val APP_VER = 10
+    val APP_VER = 11
     val FB_URL = "https://zfh-ledger-default-rtdb.firebaseio.com"
     val BLOCK_URL = "https://cdn.jsdelivr.net/gh/za3728039-dot/-Furniturehisab@main/blocked.txt"
     val VER_URL = "https://cdn.jsdelivr.net/gh/za3728039-dot/-Furniturehisab@main/version.txt"
