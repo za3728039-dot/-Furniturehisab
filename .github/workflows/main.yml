@@ -41,7 +41,7 @@ jobs:
             echo "ERROR: DEBUG_KEYSTORE_BASE64 secret missing in GitHub Settings!"
             exit 1
           fi
-          echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -di > ~/.android/debug.keystore
 
           ZIP_FILE=$(find . -maxdepth 4 -iname "*.zip" | head -n 1)
           if [ -n "$ZIP_FILE" ]; then
