@@ -33,38 +33,91 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Extract and Prepare Project
+        env:
+          KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           mkdir -p extracted ~/.android
-          echo "MIIKZgIBAzCCChAGCSqGSIb3DQEHAaCCCgEEggn9MIIJ+TCCBcAGCSqGSIb3DQEHAaCCBbEEggWtMIIFqTCCBaUGCyqGSIb3DQEMCgECoIIFQDCCBTwwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUMMCsEFAvlyvTvF6nzCnCZmt/7d1kwWO4bAgInEAIBIDAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQU6+6XbJ/cqGyu4lYOE7pXASCBNA8LMd6h9i9UcbhZNCZ2te432Ac/1GAK5a2mXFU+9EQDD3wQWGWg/IDbVB5xLbnna2z/1QrgJKgFtFuk0LfRKMO8cdIFYOyXh8N3VlKuP3DSgH7doyrF8TNS6SpvrySpMX/kZXNMoSAAMUWqxHtZuEELDnQEErAEU6I7sd8YYCPakWKAAt6Cg1wlrvFuhogU8SebGDDnoU5jGHFn3ZyuaDtIiDP5FSlwBJW0AXVRUNluujSH1YzlyB0WT7oDH5/9T8t2sOPZ8bpfLl9wwMYkhQSC/7HooLobpASFepsv6OlcMbx4lEASnbuKgqi/oWfGx6HK5ELTK2JiacLtagAo8KAIOzDQLbItBybr6akpczXgRJJoBoqHxMKEiqEn+TeYZZjwUUuAWxsmT/o9ner9PI2BRUlhpM2eJNB83RudnbNsgzygP3LFOQH61zzfKXSCnvjP5vxHt26X/2SmHtlaS1cyycMO9FMs9oHKt6DMYolNKtlVj61qBqeVAWtFfQgjDHTxXiuGUKwUYuheLaE9Gl6OCILN4rh8qEijJbp985bDSQ7uqMOKfVJkMLpP31XHf2AuRPiypQPgi/PQ5A1HBO+8jjT9PRbUh2K1WIA0II5kMJ91S+zsQUJ2XT6RfwCaDasAZJW6fuJJ+I82BVf3JCOlT1PQaC/2JHQL+2eU/7dT2zklKQMBZNegFNQqwZUqbS7ZzQSOq2tPYDQ2dGepZoc8ygbaUznpMnT9mW2xEJcyP7IdKUy7XAEn10LeIFD9bZHKYEmWG6pCcDollOJLaI6SS5OYXgYNHCOHaGIbLgqbRCjMiXelacNd9o+SsyJ6aSAumIrwzhdMAjvI9nhZZqIZ6EfOJ1w592+UoIzkr3SQFWDwaBU0IWxqXNQs4lTeuYN6QTP9brhiFzA8vaX+ApSoCl1eSBRNCapCOZg2WmU47+5ICLAMJJAWcdzgOWWGJnrFyUOVX0w1ARZ2wx8ayDHHwbZ/RjYG3Luo5Tgpeo6ZyXYtUGzU0xa09olsklceOfMg4bVae9Zsqx0o0qA8L4ECIgcg/AkQWuNcHmb4Qp/O+D7Yg9V549urLEVsXZMwotr38/mGw5O1vTTRN5410WvxdMM0tBFe/FZ333aecTCozzb9eW0WwuyBQLZYDcaPK0QxKrtolGrwSv41xike03BTKjTdllgfV4ZT/ehjl8P/2L/bi8YQYGPEyvmXyPbyB1Q9VSx27sXy9xLZeFScYejrH+QOZgnhtpRDTYQzeU25I4jxkj5Ck5igaqLlm6M1GqDIs7EeBSXKhRiIYVow3rjRoqLU1FwikFKsFIjn9D0c5dNKw4wmTXOMJ89xBHPC5sZspFnCyMxCGgE+7E+S1o2ay2BUgzmKbGLuqzsr0jzCsWlEDyk7FxXKT5btULxldA96VKtrVZc8Q1xA+D6RpGViOhEdrBSgA8n1EqYlXpY0KWu629aaSD39tmCKCHLNMgqX5ewrXtjZghfyYZbw+TPeb48OqRU/Sxt7RrmJqbioi3lhbcOrPd0mkQgcE2JOxnQ8qtQzvpvH8i8CcMtzvQOzv0ue9P/A+FlYTqttJDPMBE5AYLdi+yTiTxAsurxfBBn9plLc9gjVib7Q0P/vQ/MJaBq0oFKdMVohEAAzjKdkzFSMC0GCSqGSIb3DQEJFDEgHh4AYQBuAGQAcgBvAGkAZABkAGUAYgB1AGcAawBlAHkwIQYJKoZIhvcNAQkVMRQEElRpbWUgMTc5NjE3NzA1NzMwMTCCBDEGCSqGSIb3DQEHBqCCBCIwggQeAgEAMIIEFwYJKoZIhvcNAQcBMGYGCSqGSIb3DQEFDTBZMDgGCSqGSIb3DQEFDDArBBRM7kVWfjyAlxyAsBd4wkXV/Wo7KQICJxACASAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEM1J0VTspW2IX2ulfhDPXymAggOgO+YsKdq3+/H2Y/44oiXGy4oRvuVsTHcqOWzVW9ceRincPob7BsDTXYaMPXJNLk54lcwVMAo1+vpmb1d8FWy0vxFuboEc2eKsbmAp6Jhn7jCH5o8UrF7sWfRzbt/U7vO70edW8SyDzAaxoqfiHU8o4GT7/a/wNWDmfpznaoE00oryz9MXkk6yVnFfiHGcU05SBLhpjR46wtxg4IcXp+pfGui0KPad3pkYc97YHV2vxnWAlTs6fLqp+7C9AWEaANWFzrefBBKGAdv+4A582iA30Hd+6xVLHClKoDnklX7vlLQSO+GaRGW0pdjnwGpSomh47i9YepXkHb8mSNYrEBY4pgLhIFERkuIbLnHFYZ8Aw46sLgLuBqh6L1VHtztjAt5CcLgCH8RjaRPfloEN96LV756nDrgiPZYdrW33c9dEj0KfSBYe6oZcraSxnk8o3/ri37wQYdVbyp15btdWxG9prR/6CuH/fjxX0bvm7+HbKiYwmMb9yAE/EOkm0J4p1SN3DhjQPtAQHVQnwNa2ZSxlX/gbBipBTEEQ6Tl3Q1r2r0dZl1Zs2TeKrphVTccP7t7OM4hzufeppuH1Uh+YPBghHRIjIAdBHShqMFIFCYTWyeaWV4Y7NEMOyzF2mbZGOXf0IDc5SQTFEPJV5WMCOaXZjNCXuCn9rSO1XRsljhcOg0WzLJnRCh+8VfGaooB+BJhp8Hrw4F/TURVk65h9l9xFwaGh3dVIEErF+RW7Bp+IaE42dFRHoyvZ64rBoSt1nrhN5s+Oi5d+HS3K6d4eHs1aGmhHwBZY/xNi6uZtpdzHp4xeVhWun4TmZ7nxiQE8eokJXM+vrqVG463dWNhdXBLJmiNBezhljCDUKgqhy/UTJu/8s0W8doTaQDMHf6qvJQqog2R8nBzT5xWwHUM6ug6epDRDQZZsjBYVNLVnHnfciKZZ0SzxwC/vMA34ou/gzgZe0BegTjm9oIQIsNipFq3uOMLQKZLaoKHgLhvKohsWZXb+IJxbclAqbfkppM93rALO4L/pTrRegLMYfd6oFZ6uUU9sed5hDrFnjcmJo5plwZi7zObvvuU9NTSuMjVprJxiiADumuEXNfcnT4XxDfZGbNDRYZTJ2NoFoC3pMOmGXXJQdY8YGyEteRZiG3UVBtyeD8TyCt5lXmGxFe1T+KoVHXZ1AqbvvsvXfq68TJIchbH7HPs24sUo17cD7w3O4FvH6wKwfEy4k/yw7x4M28O1vDBNMDEwDQYJYIZIAWUDBAIBBQAEIPYSqnASuzIBnYpXm659PhPUaW2ufQnNnyQpwbr39Uu+BBQ5wpI+vUr0ZdrsrAu4Fd1IZac9hQICJxA=" | base64 -d > ~/.android/debug.keystore
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "ERROR: DEBUG_KEYSTORE_BASE64 secret missing in GitHub Settings!"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+
           ZIP_FILE=$(find . -maxdepth 4 -iname "*.zip" | head -n 1)
           if [ -n "$ZIP_FILE" ]; then
             unzip -q -o "$ZIP_FILE" -d extracted
           fi
+
           TARGET_DIR=$(find extracted -type d -path "*/src/main/java/com/example/furniturehisab" | head -n 1)
           if [ -z "$TARGET_DIR" ]; then
             TARGET_DIR="extracted/app/src/main/java/com/example/furniturehisab"
             mkdir -p "$TARGET_DIR"
           fi
           cp ./*.kt "$TARGET_DIR/"
-          # Auto-bump APP_VER using build number so you never change 12, 13, 14 manually
+
+          # Auto-bump APP_VER in MainActivity.kt AND versionCode in build.gradle
           if [ -f "$TARGET_DIR/MainActivity.kt" ]; then
             sed -i "s/val APP_VER = [0-9]\+/val APP_VER = ${{ github.run_number }}/" "$TARGET_DIR/MainActivity.kt"
           fi
+          for GRADLE_FILE in $(find extracted -name "build.gradle" -o -name "build.gradle.kts"); do
+            sed -i "s/versionCode[[:space:]]*[0-9]\+/versionCode ${{ github.run_number }}/g" "$GRADLE_FILE"
+            sed -i "s/versionCode[[:space:]]*=[[:space:]]*[0-9]\+/versionCode = ${{ github.run_number }}/g" "$GRADLE_FILE"
+          done
+
+          # Icon preparation
           ICON_SRC="./1795709308008.jpg"
           if [ ! -f "$ICON_SRC" ]; then
             ICON_SRC=$(find . -maxdepth 2 -type f \( -iname "icon.*" -o -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \) ! -path "./extracted/*" | head -n 1)
           fi
-          echo "Using icon: $ICON_SRC"
           sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil
           for RES_DIR in $(find extracted -type d -path "*/src/main/res"); do
             rm -rf "$RES_DIR"/mipmap-anydpi* "$RES_DIR"/drawable*/ic_launcher*
             rm -f "$RES_DIR"/mipmap-*/ic_launcher* "$RES_DIR"/mipmap-*/zfh_icon*
             python3 -c "import sys,os; from PIL import Image,ImageOps; im=ImageOps.exif_transpose(Image.open(sys.argv[1])).convert('RGB'); [os.makedirs(os.path.join(sys.argv[2],f),exist_ok=True) or [im.resize((s,s),Image.LANCZOS).save(os.path.join(sys.argv[2],f,n),'PNG') for n in ('zfh_icon.png','ic_launcher.png','ic_launcher_round.png')] for f,s in {'mipmap-mdpi':48,'mipmap-hdpi':72,'mipmap-xhdpi':96,'mipmap-xxhdpi':144,'mipmap-xxxhdpi':192}.items()]" "$ICON_SRC" "$RES_DIR"
+
+            # Create res/xml/file_paths.xml for smooth in-app APK install
+            mkdir -p "$RES_DIR/xml"
+            cat << 'EOF' > "$RES_DIR/xml/file_paths.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+              <external-files-path name="my_updates" path="." />
+              <external-path name="external_files" path="." />
+              <cache-path name="cache_files" path="." />
+          </paths>
+          EOF
           done
+
+          # Inject permissions & FileProvider into AndroidManifest.xml
           for MANIFEST in $(find extracted -name "AndroidManifest.xml"); do
-            python3 -c "import sys,re; p=sys.argv[1]; s=open(p,'r',encoding='utf-8').read(); s=re.sub(r'android:icon=\"[^\"]+\"','android:icon=\"@mipmap/zfh_icon\"',s); s=re.sub(r'android:roundIcon=\"[^\"]+\"','android:roundIcon=\"@mipmap/zfh_icon\"',s); s=(re.sub(r'<application\b','<application android:icon=\"@mipmap/zfh_icon\" android:roundIcon=\"@mipmap/zfh_icon\"',s,count=1) if 'android:icon=' not in s else (re.sub(r'<application\b','<application android:roundIcon=\"@mipmap/zfh_icon\"',s,count=1) if 'android:roundIcon=' not in s else s)); s=(s if 'android.permission.INTERNET' in s else re.sub(r'<application\b','<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <application',s,count=1)); s=s.replace('Furniture Hisab','ZFH Ledger'); open(p,'w',encoding='utf-8').write(s)" "$MANIFEST"
-            echo "AFTER $MANIFEST:"
-            grep -E "INTERNET|android:(icon|roundIcon|label)" "$MANIFEST" || true
+            python3 -c '
+          import sys, re
+          p = sys.argv[1]
+          s = open(p, "r", encoding="utf-8").read()
+          s = re.sub(r"android:icon=\"[^\"]+\"", "android:icon=\"@mipmap/zfh_icon\"", s)
+          s = re.sub(r"android:roundIcon=\"[^\"]+\"", "android:roundIcon=\"@mipmap/zfh_icon\"", s)
+          if "android:icon=" not in s:
+              s = re.sub(r"<application\b", "<application android:icon=\"@mipmap/zfh_icon\" android:roundIcon=\"@mipmap/zfh_icon\"", s, count=1)
+          elif "android:roundIcon=" not in s:
+              s = re.sub(r"<application\b", "<application android:roundIcon=\"@mipmap/zfh_icon\"", s, count=1)
+          if "android.permission.INTERNET" not in s:
+              s = re.sub(r"<application\b", "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <application", s, count=1)
+          if "REQUEST_INSTALL_PACKAGES" not in s:
+              s = re.sub(r"<application\b", "<uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\"/>\n    <application", s, count=1)
+          if "FileProvider" not in s:
+              provider = """        <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.fileprovider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/file_paths" />
+                  </provider>
+              </application>"""
+              s = s.replace("</application>", provider)
+          s = s.replace("Furniture Hisab", "ZFH Ledger")
+          open(p, "w", encoding="utf-8").write(s)
+          ' "$MANIFEST"
           done
 
       - name: Build Debug APK
@@ -91,10 +144,11 @@ jobs:
           name: ZFH Ledger Latest APK
           files: ZFH-Ledger.apk
 
-      - name: Auto Update version.txt for All Users
+      - name: Auto Update version.txt (Version + Direct Download URL)
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_update == 'YES'
         run: |
           echo "${{ github.run_number }}" > version.txt
+          echo "https://github.com/${{ github.repository }}/releases/download/v1.0-latest/ZFH-Ledger.apk" >> version.txt
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add version.txt
