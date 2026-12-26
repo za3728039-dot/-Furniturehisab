@@ -26,7 +26,7 @@ fun MainActivity.renderHisab() {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 6; bottomMargin = 14 }
         })
     }
-    box.addView(sub); when (hisabSub) { 0 -> renderBill(box); 1 -> renderExp(box); 2 -> renderKar(box); 3 -> renderMon(box) }; contentFrame.addView(sc)
+    box.addView(sub); when (hisabSub) { 0 -> renderBill(box); 1 -> renderExp(box); 2 -> renderKarigarTab(box); 3 -> renderMon(box) }; contentFrame.addView(sc)
 }
 
 fun MainActivity.renderBill(box: LinearLayout) {
