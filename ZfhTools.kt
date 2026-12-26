@@ -177,3 +177,143 @@ fun MainActivity.showPay(idx: Int, old: JSONObject?) {
     })
     dlg.show()
 }
+fun MainActivity.renderKarigarTab(box: LinearLayout) {
+    val entries = getArr("karigar_entries")
+    val names = mutableListOf<String>()
+    for (i in 0 until entries.length()) {
+        val n = entries.getJSONObject(i).optString("name").trim()
+        if (n.isNotEmpty() && !names.contains(n)) names.add(n)
+    }
+    var sel = prefs.getString("sel_karigar", "") ?: ""
+    if (sel.isEmpty() || !names.contains(sel)) sel = names.firstOrNull() ?: ""
+
+    // Top row: Horizontal tabs + Add Karigar button
+    val tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+    val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 4, 0, 12) }
+    tabRow.addView(pillBtn("+ कारीगर", C_GREEN) {
+        val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 16); setBackgroundColor(cardCol()) }
+        val eN = inBox("कारीगर का नाम (जैसे दानिश, उज़ैर)", "")
+        l.addView(eN)
+        AlertDialog.Builder(this).setTitle("👷 नया कारीगर जोड़ें").setView(l)
+            .setPositiveButton("Save") { _, _ ->
+                val nm = eN.text.toString().trim()
+                if (nm.isEmpty()) { toast("नाम लिखें!"); return@setPositiveButton }
+                val ts = System.currentTimeMillis()
+                val arr = getArr("karigar_entries")
+                arr.put(JSONObject().apply {
+                    put("name", nm); put("type", "INFO"); put("amount", 0); put("note", "खाता शुरू")
+                    put("date", SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(ts)))
+                    put("time", SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(ts)))
+                    put("ts", ts)
+                })
+                prefs.edit().putString("karigar_entries", arr.toString()).putString("sel_karigar", nm).apply()
+                syncCloud(); renderTab()
+            }.setNegativeButton("Cancel", null).show()
+    }.apply { layoutParams = LinearLayout.LayoutParams(-2, -2).apply { rightMargin = 8 } })
+
+    for (nm in names) {
+        val active = nm == sel
+        tabRow.addView(pillBtn("👷 $nm", if (active) C_DARK else (if (isDark()) Color.parseColor("#18221D") else Color.GRAY)) {
+            prefs.edit().putString("sel_karigar", nm).apply(); renderTab()
+        }.apply {
+            setTextColor(if (active) C_GOLD else Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(if (active) C_DARK else (if (isDark()) Color.parseColor("#18221D") else Color.GRAY))
+                cornerRadius = 32f
+                if (active) setStroke(2, C_GOLD)
+            }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { rightMargin = 8 }
+        })
+    }
+    tabScroll.addView(tabRow)
+    box.addView(tabScroll)
+
+    if (sel.isEmpty()) {
+        box.addView(cardBox(cardCol()).apply {
+            addView(TextView(context).apply {
+                text = "ऊपर '+ कारीगर' दबाकर दानिश, उज़ैर वगैरह का नाम जोड़ें।"
+                textSize = 14f; setTextColor(subCol()); gravity = Gravity.CENTER; setPadding(10, 20, 10, 20)
+            })
+        })
+        return
+    }
+
+    // Calculate totals for selected karigar
+    var totalDihadi = 0; var totalAdvance = 0
+    val myList = mutableListOf<Pair<Int, JSONObject>>()
+    for (i in 0 until entries.length()) {
+        val o = entries.getJSONObject(i)
+        if (o.optString("name").trim() == sel) {
+            val tp = o.optString("type")
+            val amt = o.optInt("amount", 0)
+            if (tp == "DIHADI") totalDihadi += amt
+            if (tp == "ADV") totalAdvance += amt
+            if (tp == "DIHADI" || tp == "ADV") myList.add(i to o)
+        }
+    }
+    val baki = totalDihadi - totalAdvance
+
+    // Balance card
+    box.addView(cardBox(C_DARK).apply {
+        addView(TextView(context).apply { text = "👷 $sel"; textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(C_GOLD) })
+        addView(TextView(context).apply { text = "कुल दिहाड़ी: ₹$totalDihadi  |  एडवांस: ₹$totalAdvance"; textSize = 13.5f; setTextColor(Color.WHITE); setPadding(0, 6, 0, 4) })
+        addView(TextView(context).apply { text = "बाकी हिसाब: ₹$baki"; textSize = 20f; setTypeface(null, Typeface.BOLD); setTextColor(if (baki >= 0) C_GOLD else C_RED) })
+    })
+
+    // Action buttons
+    fun openEntryDialog(type: String, title: String, hint: String) {
+        val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 16); setBackgroundColor(cardCol()) }
+        val eA = inBox("Amount (₹)", "", InputType.TYPE_CLASS_NUMBER)
+        val eN = inBox(hint, "")
+        l.addView(eA); l.addView(eN)
+        val dlg = AlertDialog.Builder(this).setTitle("$title ($sel)").setView(l).setNegativeButton("Cancel", null).create()
+        l.addView(swipeSaveBtn("Swipe to Save") { reset ->
+            val a = eA.text.toString().toIntOrNull()
+            if (a == null || a <= 0) { toast("Amount डालें!"); reset(); return@swipeSaveBtn }
+            val ts = System.currentTimeMillis()
+            val arr = getArr("karigar_entries")
+            arr.put(JSONObject().apply {
+                put("name", sel); put("type", type); put("amount", a)
+                put("note", eN.text.toString().trim().ifEmpty { if (type == "DIHADI") "दिहाड़ी" else "एडवांस" })
+                put("date", SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(ts)))
+                put("time", SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(ts)))
+                put("ts", ts)
+            })
+            prefs.edit().putString("karigar_entries", arr.toString()).apply()
+            syncCloud(); dlg.dismiss(); renderTab()
+        })
+        dlg.show()
+    }
+
+    val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 } }
+    btnRow.addView(pillBtn("+ दिहाड़ी जोड़ें", C_GREEN) { openEntryDialog("DIHADI", "➕ दिहाड़ी", "काम का नोट (optional)") }.apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 8 } })
+    btnRow.addView(pillBtn("- एडवांस दें", C_RED) { openEntryDialog("ADV", "➖ एडवांस", "नोट (Cash/UPI)") }.apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+    box.addView(btnRow)
+
+    // Chronological list with Date & Time
+    for ((idx, o) in myList.reversed()) {
+        val isDihadi = o.optString("type") == "DIHADI"
+        val sign = if (isDihadi) "+" else "-"
+        val lbl = if (isDihadi) "दिहाड़ी" else "एडवांस"
+        box.addView(cardBox(cardCol()).apply {
+            val r = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            r.addView(TextView(context).apply {
+                text = "$sign ₹${o.optInt("amount")} ($lbl)\n${o.optString("note")}\n📅 ${o.optString("date")}  ⏰ ${o.optString("time")}"
+                textSize = 13.5f; setTextColor(if (isDihadi) txtCol() else C_RED)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            r.addView(TextView(context).apply {
+                text = "🗑️"; textSize = 18f; setPadding(10, 6, 6, 6)
+                setOnClickListener {
+                    confirmDel {
+                        val arr = getArr("karigar_entries"); val na = JSONArray()
+                        for (j in 0 until arr.length()) if (j != idx) na.put(arr.get(j))
+                        prefs.edit().putString("karigar_entries", na.toString()).apply()
+                        syncCloud(); renderTab()
+                    }
+                }
+            })
+            addView(r)
+        })
+    }
+}
