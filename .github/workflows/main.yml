@@ -4,6 +4,15 @@ on:
   push:
     branches: [ "main" ]
   workflow_dispatch:
+    inputs:
+      publish_update:
+        description: 'Sabhi users ko update bhejein? (YES / NO)'
+        required: true
+        default: 'NO'
+        type: choice
+        options:
+          - 'NO'
+          - 'YES'
 
 permissions:
   contents: write
@@ -37,6 +46,10 @@ jobs:
             mkdir -p "$TARGET_DIR"
           fi
           cp ./*.kt "$TARGET_DIR/"
+          # Auto-bump APP_VER using build number so you never change 12, 13, 14 manually
+          if [ -f "$TARGET_DIR/MainActivity.kt" ]; then
+            sed -i "s/val APP_VER = [0-9]\+/val APP_VER = ${{ github.run_number }}/" "$TARGET_DIR/MainActivity.kt"
+          fi
           ICON_SRC="./1795709308008.jpg"
           if [ ! -f "$ICON_SRC" ]; then
             ICON_SRC=$(find . -maxdepth 2 -type f \( -iname "icon.*" -o -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \) ! -path "./extracted/*" | head -n 1)
@@ -64,15 +77,26 @@ jobs:
           APK=$(find . -path "*/outputs/apk/debug/*.apk" | head -n 1)
           cp "$APK" "$GITHUB_WORKSPACE/ZFH-Ledger.apk"
 
-      - name: Upload APK
+      - name: Upload Test APK (Only for you to check)
         uses: actions/upload-artifact@v4
         with:
           name: ZFH-Ledger-APK
           path: ZFH-Ledger.apk
 
-      - name: Auto Release APK
+      - name: Publish Release APK to All Users
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_update == 'YES'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0-latest
           name: ZFH Ledger Latest APK
           files: ZFH-Ledger.apk
+
+      - name: Auto Update version.txt for All Users
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_update == 'YES'
+        run: |
+          echo "${{ github.run_number }}" > version.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add version.txt
+          git commit -m "Publish update build #${{ github.run_number }}" || echo "No change"
+          git push
