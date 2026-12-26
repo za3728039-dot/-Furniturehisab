@@ -2,7 +2,6 @@ package com.example.furniturehisab
 
 import android.app.*
 import android.content.*
-import android.database.Cursor
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -126,24 +125,91 @@ class MainActivity : ComponentActivity() {
     }
 
     fun downloadInApp(dlUrl: String, ver: Int) {
-        try {
-            val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-            val id = dm.enqueue(DownloadManager.Request(Uri.parse(dlUrl)).setTitle("ZFH Ledger v$ver").setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED).setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ZFH-Ledger-v$ver.apk"))
-            toast("Downloading v$ver...")
-            Thread {
-                var done = false
-                while (!done) {
-                    Thread.sleep(1000); val cur: Cursor = dm.query(DownloadManager.Query().setFilterById(id))
-                    if (cur.moveToFirst()) {
-                        val st = cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                        if (st == DownloadManager.STATUS_SUCCESSFUL) {
-                            done = true; val uri = dm.getUriForDownloadedFile(id)
-                            runOnUiThread { try { startActivity(Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, "application/vnd.android.package-archive"); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK) }) } catch (_: Exception) { toast("Open Downloads to install"); startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) } }
-                        } else if (st == DownloadManager.STATUS_FAILED) { done = true; runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl))) } }
-                    }; cur.close()
+        val pb = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 24, 0, 12) }
+        }
+        val txtStatus = TextView(this).apply {
+            text = "v$ver डाउनलोड हो रहा है... 0%"
+            textSize = 14f
+            setTextColor(txtCol())
+            gravity = Gravity.CENTER
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 30, 40, 30)
+            setBackgroundColor(cardCol())
+            addView(txtStatus)
+            addView(pb)
+        }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("⬇️ Update Download")
+            .setView(box)
+            .setCancelable(false)
+            .create()
+        dlg.show()
+
+        Thread {
+            try {
+                val outFile = java.io.File(getExternalFilesDir(null), "ZFH-Ledger-v$ver.apk")
+                if (outFile.exists()) outFile.delete()
+
+                val conn = (URL(dlUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 15000
+                    readTimeout = 30000
                 }
-            }.start()
-        } catch (_: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl))) }
+                conn.connect()
+
+                val total = conn.contentLength
+                val input = conn.inputStream
+                val output = java.io.FileOutputStream(outFile)
+                val data = ByteArray(8192)
+                var downloaded = 0L
+                var count: Int
+
+                while (input.read(data).also { count = it } != -1) {
+                    downloaded += count
+                    output.write(data, 0, count)
+                    if (total > 0) {
+                        val pct = ((downloaded * 100) / total).toInt()
+                        runOnUiThread {
+                            pb.progress = pct
+                            txtStatus.text = "डाउनलोड हो रहा है... $pct%"
+                        }
+                    }
+                }
+                output.flush()
+                output.close()
+                input.close()
+
+                runOnUiThread {
+                    dlg.dismiss()
+                    try {
+                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                            this,
+                            "$packageName.fileprovider",
+                            outFile
+                        )
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                    } catch (_: Exception) {
+                        toast("Install error: FileProvider check karein")
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl)))
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    dlg.dismiss()
+                    toast("Download fail! Browser se khol rahe hain...")
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl))) } catch (_: Exception) {}
+                }
+            }
+        }.start()
     }
 
     fun buildUI() {
